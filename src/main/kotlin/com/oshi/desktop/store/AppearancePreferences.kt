@@ -25,6 +25,9 @@ class AppearancePreferences(private val file: File) {
             Appearance(
                 mode = ThemeMode.fromId(json.optString(KEY_MODE, null)),
                 oledBlack = json.optBoolean(KEY_OLED, false),
+                // __GLASS_ALL_THEMES__ absent (every file written before the switch) = the
+                // per-theme default; anything not a boolean also reads as absent.
+                glass = if (json.has(KEY_GLASS)) (json.opt(KEY_GLASS) as? Boolean) else null,
             )
         }
     } catch (_: Exception) {
@@ -37,6 +40,7 @@ class AppearancePreferences(private val file: File) {
             JSONObject()
                 .put(KEY_MODE, appearance.mode.id)
                 .put(KEY_OLED, appearance.oledBlack)
+                .apply { appearance.glass?.let { put(KEY_GLASS, it) } }
                 .toString()
                 .toByteArray(Charsets.UTF_8),
         )
@@ -46,5 +50,6 @@ class AppearancePreferences(private val file: File) {
         const val FILE_NAME = "appearance-preferences.json"
         const val KEY_MODE = "theme"
         const val KEY_OLED = "oledBlack"
+        const val KEY_GLASS = "glass"
     }
 }

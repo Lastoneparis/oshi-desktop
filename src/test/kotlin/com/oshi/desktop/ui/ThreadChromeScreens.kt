@@ -104,6 +104,8 @@ class ThreadChromeScreens {
                 }
             shot("1to1", direct)
             shot("group", group)
+            // __GROUP_HEADER_ISLAND_2026_11_24__ a long name in a narrow window, and someone typing.
+            shot("group-long-narrow", group.copy(title = "Climbing club — Fontainebleau weekend trips & carpooling 🧗", typingNames = listOf("Inès")), w = 640)
             shot("overflow-group", group, ThreadChromePreview(headerMenuOpen = true), h = 760)
             shot("overflow-1to1", direct, ThreadChromePreview(headerMenuOpen = true))
             shot("info-group", group, ThreadChromePreview(infoOpen = true), w = 1180, h = 900)
@@ -113,15 +115,24 @@ class ThreadChromeScreens {
             shot("react-bar", direct, ThreadChromePreview(toolbarMessageId = "3", reactBarMessageId = "3"))
             shot("more-menu", direct, ThreadChromePreview(toolbarMessageId = "2", moreMenuMessageId = "2"))
             shot("context-menu", group, ThreadChromePreview(contextMenuMessageId = "g2"), h = 700)
+            // __COMPOSER_PILL_2026_11_23__ the pill empty (mic + camera) and with text (send).
+            fun composerShot(name: String, thread: ThreadView, draft: String) =
+                render(File(out, "desktop-composer-$name-$theme.png"), 980, 620) {
+                    CompositionLocalProvider(LocalThreadChromePreview provides ThreadChromePreview()) { pane(thread, draft, withCamera = true) }
+                }
+            composerShot("1to1-empty", direct, "")
+            composerShot("1to1-typed", direct, "On my way, see you at the north gate")
+            composerShot("group-empty", group, "")
+            composerShot("group-multiline", group, "Line one\nLine two\nLine three")
         }
     }
 
     @Composable
-    private fun pane(thread: ThreadView) {
+    private fun pane(thread: ThreadView, draft: String = "", withCamera: Boolean = false) {
         ThreadPane(
             thread = thread, notice = null, busy = false,
             wallpaper = WallpaperId.NONE, onPickWallpaper = {},
-            draft = "", onDraft = {}, onSend = {}, onAttach = {}, onVoiceNote = {},
+            draft = draft, onDraft = {}, onSend = {}, onAttach = {}, onVoiceNote = {},
             onRenameGroup = {}, onReact = { _, _ -> }, onEditMessage = { _, _ -> }, onDeleteMessage = {},
             onAddGroupMember = {}, onRemoveGroupMember = {}, onSetGroupMemberAdmin = { _, _ -> },
             viewOnce = ViewOnceFacts.NONE, revealed = emptySet(), onReveal = {},
@@ -130,6 +141,7 @@ class ThreadChromeScreens {
             onReport = { _, _, _ -> },
             onSetOfflineOnly = {},
             onDisguise = {},
+            onAttachFile = if (withCamera) ({ _, _, _ -> }) else null,
         )
     }
 

@@ -111,11 +111,18 @@ class MediaVault(
         }
     }
 
-    /** A plaintext copy in [scratchDir], named `<random>-<original name>` so the extension survives. */
+    /**
+     * A plaintext copy in [scratchDir] for another app to open.
+     *
+     * __RECENT_FILES_LEAK_2026_11_20__ Named `OSHI-<random>.<ext>`, NOT after the sender's file:
+     * the app that opens it records the path in Windows Recent / jump lists, the macOS recents
+     * and GTK's recently-used.xbel — lists any program can read and OSHI cannot clean. The
+     * extension survives (the right app opens it); "Protest plan.pdf" does not.
+     */
     fun decryptToScratch(src: File): File {
         DesktopPaths.ensurePrivateDir(scratchDir)
-        val safe = SafeFileName.sanitize(src.name)
-        val dest = File(scratchDir, "${UUID.randomUUID()}-$safe")
+        val ext = SafeFileName.sanitize(src.name).substringAfterLast('.', "").take(16)
+        val dest = File(scratchDir, "OSHI-" + UUID.randomUUID().toString().take(8) + if (ext.isEmpty()) "" else ".$ext")
         decryptTo(src, dest)
         DesktopPaths.makePrivate(dest)
         dest.deleteOnExit()

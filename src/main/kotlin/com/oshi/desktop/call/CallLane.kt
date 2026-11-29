@@ -142,6 +142,12 @@ class CallLane(
         object RingingStopped : CallEvent()
 
         /**
+         * __CALL_WAKE_2026_11_22__ Outgoing ring: what the server knows about the callee's
+         * phone (ringing / delivered / pushed / unreachable). Never sent for an incoming call.
+         */
+        data class Reach(val callId: String, val reach: CallReach) : CallEvent()
+
+        /**
          * Both sides believe the call is up.
          *
          * [noAudio] is the field a UI must branch on and it is not decoration. True means
@@ -504,7 +510,8 @@ class CallLane(
         val dev = deviceId.toByteArray(Charsets.UTF_8)
         val payload = byteArrayOf(dev.size.coerceAtMost(255).toByte()) + dev.copyOf(dev.size.coerceAtMost(255)) +
             callId.toByteArray(Charsets.UTF_8)
-        val packet = CallPacket.encode(CallPacket.Type.CALL_ANSWERED_ELSEWHERE, nowMs, payload)
+        val stampMs = com.oshi.desktop.net.ServerClock.nowMs(nowMs)
+        val packet = CallPacket.encode(CallPacket.Type.CALL_ANSWERED_ELSEWHERE, stampMs, payload)
         val me = CallSignalClient.base64Url(myAddress)
         transport.sendSignal(
             CallSignalEnvelope(
@@ -516,7 +523,7 @@ class CallLane(
                 isVideoCall = false,
                 senderDeviceId = deviceId,
             ),
-            nowMs,
+            stampMs,
         )
         siblingPush(canonical, callId)
     }
@@ -719,7 +726,7 @@ class CallLane(
             log("call: candidates from ${from.take(12)}… are not from the peer on this call")
             return
         }
-        if (envelopeCallId != null && envelopeCallId != machine.callId) {
+        if (envelopeCallId != null && !CallStateMachine.sameCallId(envelopeCallId, machine.callId)) {
             candidatesIgnored++
             log("call: candidates for $envelopeCallId arrived during ${machine.callId}")
             return
@@ -746,6 +753,47 @@ class CallLane(
      */
     fun tick(nowMs: Long = System.currentTimeMillis()) {
         synchronized(drive) { apply(machine.tick(nowMs), nowMs) }
+        pollReachIfDue(nowMs)
+    }
+
+    // __CALL_WAKE_2026_11_22__ ------------------------------------------------------------
+    @Volatile private var reachCallId: String? = null
+    @Volatile private var reachLastPollMs: Long = 0L
+    @Volatile private var reachInFlight: Boolean = false
+    @Volatile private var reachStartMs: Long = 0L
+    private val reportedRinging = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    /** Off the poll thread: one HTTP round trip must never delay the signalling poll. */
+    private fun background(name: String, body: () -> Unit) {
+        Thread({ runCatching(body) }, name).apply { isDaemon = true }.start()
+    }
+
+    private fun reportRingingAsync(caller: String, callId: String) {
+        if (caller.isEmpty() || callId.isEmpty() || !reportedRinging.add(callId.lowercase())) return
+        background("call-ringing-report") {
+            val ok = transport.reportRinging(myAddress, caller, callId)
+            log("call: told the server we ring for $callId (${if (ok) "ok" else "not delivered"})")
+        }
+    }
+
+    /** Every 2 s while OUR outgoing call rings. Runs from [tick] (1 Hz). */
+    internal fun pollReachIfDue(nowMs: Long) {
+        val callId = reachCallId ?: return
+        val ringingOut = synchronized(drive) {
+            machine.state == CallState.RINGING && machine.isOutgoing && machine.callId == callId
+        }
+        if (!ringingOut) { reachCallId = null; return }
+        if (reachInFlight || nowMs - reachLastPollMs < 2_000L) return
+        reachLastPollMs = nowMs
+        reachInFlight = true
+        background("call-reach") {
+            try {
+                val reach = transport.reach(myAddress, callId)
+                // the screen re-renders on events: hold "unreachable" back for the 6 s grace
+                val graced = reach == CallReach.UNREACHABLE && nowMs - reachStartMs < 6_000L
+                if (reach != null && !graced && reachCallId == callId) onEvent(CallEvent.Reach(callId, reach))
+            } finally { reachInFlight = false }
+        }
     }
 
     /**
@@ -802,8 +850,13 @@ class CallLane(
     internal fun onInBandCallEnd(callId: String, reason: CallEndReason, nowMs: Long = System.currentTimeMillis()) {
         synchronized(drive) {
             val peer = machine.peer ?: return
-            if (machine.callId != callId || machine.state != CallState.IN_CALL) return
-            val packet = CallPacket.Decoded(CallPacket.Type.CALL_END, nowMs, reason.wire.toByteArray(Charsets.UTF_8))
+            if (!CallStateMachine.sameCallId(machine.callId, callId) || machine.state != CallState.IN_CALL) return
+            // Stamped on the clock the machine judges freshness with (ServerClock), so a
+            // skewed PC never reads its own authenticated in-band hang-up as stale.
+            val packet = CallPacket.Decoded(
+                CallPacket.Type.CALL_END, com.oshi.desktop.net.ServerClock.nowMs(nowMs),
+                reason.wire.toByteArray(Charsets.UTF_8),
+            )
             val decision = machine.onPacket(from = peer, packet = packet, nowMs = nowMs, envelopeCallId = callId)
             val refusal = apply(decision, nowMs)
             if (refusal == CallRefusal.NONE) {
@@ -1034,14 +1087,19 @@ class CallLane(
                 deliver(action, nowMs)
             }
 
-            is CallAction.StartRinging -> onEvent(
-                CallEvent.Ringing(
-                    peer = machine.peer.orEmpty(),
-                    callId = machine.callId.orEmpty(),
-                    incoming = action.incoming,
-                    video = machine.isVideo,
+            is CallAction.StartRinging -> {
+                onEvent(
+                    CallEvent.Ringing(
+                        peer = machine.peer.orEmpty(),
+                        callId = machine.callId.orEmpty(),
+                        incoming = action.incoming,
+                        video = machine.isVideo,
+                    )
                 )
-            )
+                // __CALL_WAKE_2026_11_22__ the caller's screen can now say "Ringing…"
+                if (action.incoming) reportRingingAsync(machine.peer.orEmpty(), machine.callId.orEmpty())
+                else { reachCallId = machine.callId; reachLastPollMs = nowMs; reachStartMs = nowMs }
+            }
 
             CallAction.StopRinging -> onEvent(CallEvent.RingingStopped)
 
@@ -1089,7 +1147,11 @@ class CallLane(
             sendFailures++
             return CallSignalClient.Post.Refused(-1, "'${send.peer}' is not an OSHI address")
         }
-        val packet = CallPacket.encode(send.type, nowMs, send.payload)
+        // __CALL_CLOCK_SKEW_DESKTOP_2026_11_21__ the header instant is judged by the PEER
+        // (iOS: >5 s in the future or >30 s old is dropped), so it is stamped on the server's
+        // clock when this PC is >= 5 s off. A healthy clock stamps exactly nowMs, as before.
+        val stampMs = com.oshi.desktop.net.ServerClock.nowMs(nowMs)
+        val packet = CallPacket.encode(send.type, stampMs, send.payload)
         val sealed = CallSignalCrypto.seal(myPrivateKey, peerKey, packet)
         val envelope = CallSignalEnvelope(
             // base64url on BOTH sides of the envelope, because that is what the server keys
@@ -1105,7 +1167,7 @@ class CallLane(
             isVideoCall = machine.isVideo,
             senderDeviceId = deviceId,
         )
-        val post = transport.sendSignal(envelope, nowMs)
+        val post = transport.sendSignal(envelope, stampMs)
         if (post is CallSignalClient.Post.Refused && quiet) {
             log("call: ${send.type} for ${send.callId} not delivered — ${post.code}: ${post.reason}")
             return post

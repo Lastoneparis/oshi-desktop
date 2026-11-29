@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Gunakan akun dari ponsel Anda",
+  "desktop.switch.body": "Sudah memakai OSHI di ponsel? Gunakan akun yang sama di sini: alamat yang sama, kontak yang sama. Akun komputer ini saat ini tidak dihapus, akun itu disimpan di folder cadangan.",
+  "desktop.switch.action": "Beralih ke akun ponsel saya",
+  "desktop.switch.confirm": "OSHI akan ditutup. Buka lagi, lalu tempel kunci pemulihan dari ponsel Anda (Pengaturan → Cadangkan Kunci → Tampilkan Kunci) atau pilih tangkapan layar kode QR-nya. Tutup layar itu untuk mempertahankan akun ini.",
+  "desktop.switch.confirm.action": "Tutup OSHI dan beralih"
+}

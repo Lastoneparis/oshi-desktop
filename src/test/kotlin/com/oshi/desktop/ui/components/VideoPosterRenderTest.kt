@@ -81,12 +81,12 @@ class VideoPosterRenderTest {
         const val SCALE = 2f
 
         /**
-         * `Metrics.mediaBubble` in PIXELS at [SCALE], which is exactly what the composable
+         * `BubbleMediaLayout.decodeWidth` (was `Metrics.mediaBubble`) in PIXELS at [SCALE], which is exactly what the composable
          * asks the cache for. Derived rather than typed: a literal here was wrong on the
          * first run (520 against the real 500), the lookup missed, and the test failed
          * against a perfectly correct poster — a cache key is not a round number to guess.
          */
-        val POSTER_PX: Int = (Metrics.mediaBubble.value * SCALE).toInt()
+        val POSTER_PX: Int = (BubbleMediaLayout.decodeWidth.value * SCALE).toInt()
     }
 
     private fun render(name: String, file: File): BufferedImage {

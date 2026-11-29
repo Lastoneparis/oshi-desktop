@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Bruk kontoen fra telefonen",
+  "desktop.switch.body": "Bruker du allerede OSHI på telefonen? Bruk den samme kontoen her: samme adresse, samme kontakter. Datamaskinens nåværende konto slettes ikke, den beholdes i en sikkerhetskopimappe.",
+  "desktop.switch.action": "Bytt til kontoen fra telefonen min",
+  "desktop.switch.confirm": "OSHI lukkes. Åpne det igjen, og lim inn gjenopprettingsnøkkelen fra telefonen (Innstillinger → Sikkerhetskopier nøkler → Vis nøkkel), eller velg et skjermbilde av QR-koden. Lukk den skjermen for å beholde denne kontoen.",
+  "desktop.switch.confirm.action": "Lukk OSHI og bytt"
+}

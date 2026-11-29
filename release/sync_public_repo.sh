@@ -50,7 +50,9 @@ cp "$SRC/OSHI-Desktop/.github/workflows/windows-calls.yml" "$PUB/.github/workflo
 # builds with is reviewed with the code (it was JDK 17 in the public repo only, through 1.5.0),
 # and the PC smoke run that installs and drives those installers on Windows and Linux.
 cp "$SRC/OSHI-Desktop/.github/workflows/release.yml" "$SRC/OSHI-Desktop/.github/workflows/pc-smoke.yml" "$PUB/.github/workflows/"
-mkdir -p "$PUB/.github/pc-smoke" && cp "$SRC/OSHI-Desktop/.github/pc-smoke/pc_smoke.py" "$PUB/.github/pc-smoke/"
+# __LINUX_QA_2026_11_21__ the Linux-only scenarios (no keyring, no tray, GNOME, audio servers, rpm).
+cp "$SRC/OSHI-Desktop/.github/workflows/linux-qa.yml" "$PUB/.github/workflows/"
+mkdir -p "$PUB/.github/pc-smoke" && cp "$SRC/OSHI-Desktop/.github/pc-smoke/pc_smoke.py" "$SRC/OSHI-Desktop/.github/pc-smoke/linux_qa.py" "$PUB/.github/pc-smoke/"
 
 echo "== 2/6 shared Android sources the desktop compiles (see build.gradle.kts include list)"
 J="$SRC/OSHI-Android/app/src/main/java/com/oshi/messenger"
@@ -156,7 +158,12 @@ cd "$PUB"
 git add -A
 BAD=$(git diff --cached --name-only | grep -Ei '\.(pem|jks|keystore|p12|key|mov|mp4|pyc)$|google-services|local\.properties' || true)
 [ -z "$BAD" ] || { echo "ABORT: private files staged:"; echo "$BAD"; exit 1; }
-if git diff --cached -U0 | grep -E '^\+' | grep -Ei 'OshiTurn2026|static-auth-secret|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|/Users/[A-Za-z]+/'; then
+# __SCAN_FALSE_POSITIVES_2026_11_21__ This script is excluded (it holds the patterns), and the
+# AWS-key pattern is CASE-SENSITIVE: real keys are upper case, and with -i the random base64
+# of docs/fixtures/cover_transport/vectors.json matched "aKiA…" and blocked the 1.6.0 sync.
+added="$(git diff --cached -U0 -- . ':(exclude)release/sync_public_repo.sh' | grep -E '^\+' || true)"
+if printf '%s\n' "$added" | grep -Ei 'OshiTurn2026|static-auth-secret|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|/Users/[A-Za-z]+/' \
+   || printf '%s\n' "$added" | grep -E 'AKIA[0-9A-Z]{16}'; then
   echo "ABORT: possible secret or personal path in the diff" >&2; exit 1; fi
 
 echo "== 5/6 compile check"

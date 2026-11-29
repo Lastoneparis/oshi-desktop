@@ -31,11 +31,18 @@ import com.oshi.desktop.ui.OshiTheme
  * (0.6 of the outer radius instead of 7/13) so a smile fits inside at 14sp.
  */
 @Composable
-fun OshiSmileMark(size: Dp, modifier: Modifier = Modifier, color: Color = OshiTheme.brand, face: Boolean = true) {
+fun OshiSmileMark(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    color: Color = OshiTheme.brand,
+    face: Boolean = true,
+    // null = decorative (the row around it already says what it is, e.g. the comments bar).
+    label: String? = "OSHI",
+) {
     Canvas(
         modifier
             .size(size)
-            .semantics { contentDescription = "OSHI" }
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
     ) {
         val s = this.size.minDimension
         val rOut = 0.36f * s

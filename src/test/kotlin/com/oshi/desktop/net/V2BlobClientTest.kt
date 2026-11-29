@@ -318,6 +318,58 @@ class V2BlobClientTest {
 
     // ------------------------------------------------------------------ fake blob relay
 
+    // ------------------------------------------------------------------ __GROUP_BLOB_2026_11_25__
+
+    @Test
+    fun `group media - one reservation listing every member, shared when the server echoes recipients`() {
+        val enc = OSHICryptoV2.encryptFile(ByteArray(150 * 1024) { it.toByte() }, "p.jpg", "image/jpeg", chunkSize = 64 * 1024)
+        val members = listOf("m1", "m2", "m3")
+        val up = client.uploadGroupBlob(members, enc.chunks)
+        assertNotNull(up)
+        assertTrue(up!!.shared)
+        val bodies = relay.reserveBodies()
+        assertEquals(1, bodies.size)
+        assertEquals("m1", bodies[0].getString("recipientKey"))
+        assertEquals(members, bodies[0].getJSONArray("recipientKeys").let { a -> (0 until a.length()).map { a.getString(it) } })
+        assertEquals(true, relay.isCommitted(up.blobId))
+    }
+
+    @Test
+    fun `group media - an older blob store (no echo) is reported as not shared`() {
+        relay.listAware = false
+        val enc = OSHICryptoV2.encryptFile(ByteArray(10_000) { 7 }, "p.jpg", "image/jpeg", chunkSize = 4096)
+        val up = client.uploadGroupBlob(listOf("m1", "m2"), enc.chunks)
+        assertNotNull(up)
+        assertFalse(up!!.shared)
+    }
+
+    @Test
+    fun `the 1-1 reservation body is unchanged - no recipientKeys`() {
+        val enc = OSHICryptoV2.encryptFile(ByteArray(1000) { 1 }, "a.bin", "application/octet-stream")
+        assertNotNull(client.uploadBlob("peer", enc.chunks))
+        assertFalse(relay.reserveBodies().single().has("recipientKeys"))
+    }
+
+    @Test
+    fun `a download cut mid-way resumes from the chunks it already has`() {
+        val plaintext = ByteArray(5 * 4096 + 33) { (it * 7).toByte() }
+        val enc = OSHICryptoV2.encryptFile(plaintext, "v.mp4", "video/mp4", chunkSize = 4096)
+        val blobId = client.uploadBlob("peer", enc.chunks)!!
+        val partial = File(dir, "partial")
+        val out = File(dir, "v.out")
+        relay.failGetsFrom = 3
+        assertNull(client.downloadAndDecryptToFile(blobId, enc.chunks.size, enc.fileKey, enc.fileNonce, enc.manifest, out, partialRoot = partial))
+        assertFalse(out.exists())
+        assertEquals(3, V2PartialChunks(partial, blobId).count())
+        relay.failGetsFrom = null
+        relay.chunkGets.clear()
+        val written = client.downloadAndDecryptToFile(blobId, enc.chunks.size, enc.fileKey, enc.fileNonce, enc.manifest, out, partialRoot = partial)
+        assertEquals(plaintext.size.toLong(), written)
+        assertEquals((3 until enc.chunks.size).toList(), relay.chunkGets.toList().sorted())
+        assertTrue(out.readBytes().contentEquals(plaintext))
+        assertEquals(0, V2PartialChunks(partial, blobId).count())
+    }
+
     /**
      * A minimal, real implementation of the `/v2/blobs` routes: reserve creates a record,
      * PUT stores raw bytes at an index, GET returns raw bytes, status reports real gaps,
@@ -345,6 +397,13 @@ class V2BlobClientTest {
         }
 
         override fun close() = server.stop(0)
+
+        /** __GROUP_BLOB_2026_11_25__ false = an older blob store that ignores `recipientKeys`. */
+        @Volatile var listAware = true
+        /** Chunk GETs at or past this index fail with 503 (a dropped download). */
+        @Volatile var failGetsFrom: Int? = null
+        val chunkGets = ConcurrentLinkedQueue<Int>()
+        fun reserveBodies(): List<JSONObject> = recorded.filter { it.method == "POST" && it.path == "/v2/blobs" }.map { JSONObject(it.bodyText) }
 
         fun requests(): List<FakeRelay.Recorded> = recorded.toList()
         fun last(): FakeRelay.Recorded = recorded.last()
@@ -392,6 +451,7 @@ class V2BlobClientTest {
                 .put("blobId", id)
                 .put("chunkSize", OSHICryptoV2.DEFAULT_CHUNK_SIZE)
                 .put("missing", JSONArray((0 until chunkCount).toList()))
+            if (listAware && json.has("recipientKeys")) resp.put("recipients", json.getJSONArray("recipientKeys").length())
             respond(exchange, 200, resp.toString())
         }
 
@@ -411,6 +471,8 @@ class V2BlobClientTest {
                 respond(exchange, 401, "{}"); return
             }
             val record = blobs[id] ?: run { respond(exchange, 404, "{}"); return }
+            failGetsFrom?.let { if (index >= it) { respond(exchange, 503, "{}"); return } }
+            chunkGets.add(index)
             val data = record.chunks[index] ?: run { respond(exchange, 404, "{}"); return }
             exchange.responseHeaders.add("Content-Type", "application/octet-stream")
             exchange.sendResponseHeaders(200, data.size.toLong())

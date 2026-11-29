@@ -418,7 +418,13 @@ class VideoNoteReader(
 
     init {
         FfmpegVideo.load().getOrThrow()
-        var rc = avformat.avformat_open_input(fmt, file.absolutePath, null, null as AVDictionary?)
+        // __FFMPEG_UNTRUSTED_INPUT_2026_11_20__ a peer's file: local file protocol only (an HLS or
+        // concat playlist must not make libavformat fetch URLs — IP leak / SSRF). No format
+        // whitelist: this reader also plays ordinary received videos (any container).
+        val openOpts = AVDictionary(null)
+        avutil.av_dict_set(openOpts, "protocol_whitelist", FfmpegInputPolicy.PROTOCOLS, 0)
+        var rc = avformat.avformat_open_input(fmt, file.absolutePath, null, openOpts)
+        avutil.av_dict_free(openOpts)
         check(rc >= 0) { "not a playable video (${FfmpegVideo.err(rc)})" }
         try {
             avformat.avformat_find_stream_info(fmt, null as PointerPointer<*>?)

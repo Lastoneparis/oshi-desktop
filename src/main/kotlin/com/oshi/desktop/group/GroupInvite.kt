@@ -30,11 +30,13 @@ object GroupInvite {
 
     const val HOST = "oshi-messenger.com"
 
-    data class Invite(val groupId: String, val name: String?, val inviter: String?)
+    /** [token] = __GROUP_INFO_SETTINGS_2026_11_20__ GROUP_INFO_SETTINGS_SPEC §3.2 `t=` (null on legacy links). */
+    data class Invite(val groupId: String, val name: String?, val inviter: String?, val token: String? = null)
 
-    fun link(groupId: String, name: String, inviter: String): String =
+    fun link(groupId: String, name: String, inviter: String, token: String? = null): String =
         "https://$HOST/group?gid=${GroupIdentity.canonicalGroupId(groupId)}" +
-            "&name=${enc(name)}&inviter=${enc(inviter)}"
+            "&name=${enc(name)}&inviter=${enc(inviter)}" +
+            (token?.let { "&t=${enc(it)}" } ?: "")
 
     /** Null when [raw] is not a group invite (so a contact code can be tried instead). */
     fun parse(raw: String?): Invite? {
@@ -59,6 +61,7 @@ object GroupInvite {
             groupId = GroupIdentity.canonicalGroupId(gid),
             name = query["name"]?.takeIf { it.isNotBlank() },
             inviter = query["inviter"]?.takeIf { it.isNotBlank() },
+            token = query["t"]?.takeIf { it.isNotBlank() && it.length <= 128 },
         )
     }
 

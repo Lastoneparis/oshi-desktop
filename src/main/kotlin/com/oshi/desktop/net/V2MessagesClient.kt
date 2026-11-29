@@ -36,14 +36,27 @@ data class DeviceListMismatch(val to: String, val missing: List<String>, val sta
  * router is what holds the seq instead; this class deliberately offers no "pull and ack"
  * convenience method, because the two must be separated by the work in between.
  */
-class V2MessagesClient(private val http: V2Http) {
+class V2MessagesClient(
+    private val http: V2Http,
+    /** How a 429 wait sleeps (tests inject a recorder). */
+    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+) {
+
+    /**
+     * __GROUP_FANOUT_2026_11_24__ The last [send] / [sendBatch] still ended on a 429 after the whole
+     * [RateLimitBackoff] budget. Sends are serialized per group fan-out, read right after the call.
+     */
+    @Volatile var lastSendRateLimited: Boolean = false
+        private set
 
     /** Send one envelope. Returns the msgIds the relay accepted; empty means not sent. */
     fun send(envelope: DesktopEnvelope): List<String> {
         // toWireBytes(), not toJson().toString(): serialize ONCE, hash and post the same
         // array (V2Http's contract), and emit deterministically ordered keys.
         val bytes = envelope.toWireBytes()
-        val resp = http.postJson("/v2/messages", bytes)
+        // __GROUP_FANOUT_2026_11_24__ a 429 is waited out (Retry-After); it used to be final.
+        val resp = RateLimitBackoff.retrying({ http.postJson("/v2/messages", bytes) }, { it.code }, { it.retryAfter }, sleep)
+        lastSendRateLimited = resp.code == 429
         if (!resp.isSuccess) return emptyList()
         return try {
             val accepted = JSONObject(resp.body).optJSONArray("accepted") ?: JSONArray()
@@ -91,7 +104,10 @@ class V2MessagesClient(private val http: V2Http) {
             envelopes.forEachIndexed { i, e -> if (i > 0) append(','); append(String(e.toWireBytes(), Charsets.UTF_8)) }
             append("]}")
         }.toByteArray(Charsets.UTF_8)
-        val resp = http.postJson("/v2/messages", bytes, device = http.deviceSigner != null && envelopes.any { it.fromDevice != null })
+        val device = http.deviceSigner != null && envelopes.any { it.fromDevice != null }
+        // __GROUP_FANOUT_2026_11_24__ re-signed on every attempt by postJson; the relay dedups.
+        val resp = RateLimitBackoff.retrying({ http.postJson("/v2/messages", bytes, device = device) }, { it.code }, { it.retryAfter }, sleep)
+        lastSendRateLimited = resp.code == 429
         if (!resp.isSuccess) return V2DeviceCall(resp.code, null, resp.body)
         val accepted = runCatching {
             val a = JSONObject(resp.body).optJSONArray("accepted") ?: JSONArray()

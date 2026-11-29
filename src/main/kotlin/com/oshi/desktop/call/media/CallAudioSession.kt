@@ -45,7 +45,9 @@ import javax.sound.sampled.TargetDataLine
  * The practical consequence, stated plainly because a user will hear it: **on speakers,
  * without headphones, the far end hears themselves.** That is not a bug in this file, it
  * is the absence of an AEC, and no amount of buffer tuning fixes it. Headphones make it
- * go away. [PlaybackBuffer] below is a fixed 60 ms de-jitter queue, which is what the
+ * go away. __CALL_FLUIDITY_2026_11_21__ Opus (0x19, every current peer) now plays through
+ * [AdaptiveJitterBuffer] — adaptive delay, decode at playout, Opus PLC/FEC; what follows is
+ * about the legacy 0x15/0x18 path. [PlaybackBuffer] below is a fixed 60 ms de-jitter queue, which is what the
  * shipped clients started from too (`CALL_V2_PLAN.md` calls the current phone buffer "a
  * fixed 60 ms that drops everything late" and specifies an adaptive replacement that has
  * not shipped). This client is therefore no worse than the phones on jitter and worse
@@ -184,6 +186,23 @@ open class CallAudioSession(
      */
     internal val playback = PlaybackBuffer()
 
+    /**
+     * __CALL_FLUIDITY_2026_11_21__ The Opus (0x19) receive path: frames queued ENCODED by
+     * codec seq and decoded at playout ([AdaptiveJitterBuffer] + [OpusPlayoutDecoder]).
+     * The legacy 0x15/0x18 frames keep [playback]. Measured with `FluiditySimBench` /
+     * `CallFluidityBench`; see [AdaptiveJitterBuffer]'s doc for what it changed.
+     */
+    internal val opusPlayout = OpusPlayoutDecoder()
+    internal val jitter = AdaptiveJitterBuffer(opusPlayout)
+    private val opusSeq = SeqUnwrapper()
+    /** Set by the first 0x19 received: from then on the render loop plays [jitter]. */
+    @Volatile internal var opusRxActive = false
+
+    /** Audio queued ahead of the speaker, ms (jitter buffer + legacy queue). Diagnostic. */
+    fun playoutStats(): String = if (opusRxActive) jitter.stats() else "legacy queue=${playback.size()} overflow=${playback.overflowDrops.get()}"
+
+    fun playoutDelayMs(): Int = if (opusRxActive) jitter.delayMs() else playback.size() * CallAudio.FRAME_MS
+
     private var devices: AudioDevices? = null
 
     /**
@@ -199,6 +218,8 @@ open class CallAudioSession(
         /** Blocking write of PCM to be played. */
         val write: (ByteArray, Int, Int) -> Unit,
         val close: () -> Unit,
+        /** Bytes written to the speaker and not yet played, or -1 if the device cannot say. */
+        val queuedBytes: () -> Int = { -1 },
     )
 
     /**
@@ -229,6 +250,7 @@ open class CallAudioSession(
                 runCatching { inLine.stop() }; runCatching { inLine.flush() }; runCatching { inLine.close() }
                 runCatching { outLine.stop() }; runCatching { outLine.flush() }; runCatching { outLine.close() }
             },
+            queuedBytes = { runCatching { outLine.bufferSize - outLine.available() }.getOrDefault(-1) },
         )
     }
     private var captureThread: Thread? = null
@@ -264,7 +286,6 @@ open class CallAudioSession(
      */
     @Volatile var useOpus: Boolean = false
     private var opusTx: OpusCallEncoder? = null
-    private var opusRx: OpusCallDecoder? = null
 
     /** Sealed frames handed to the socket. The outbound half of "audio is flowing". */
     val framesSent = java.util.concurrent.atomic.AtomicLong()
@@ -384,12 +405,12 @@ open class CallAudioSession(
         // 0x05 AAC-ELD and 0x16 OshiCodec authenticate fine and are not decodable here.
         // Dropping them is correct; playing the compressed bytes as PCM is white noise.
         if (decoded.audioType == CallMediaFrame.TYPE_OPUS) {
-            val dec = opusRx ?: OpusCallDecoder().also { opusRx = it }
-            val frames = dec.decode(decoded.pcm)
-            if (frames.isEmpty()) return false
+            // __CALL_FLUIDITY_2026_11_21__ queued encoded (newest + its redundant copies),
+            // decoded at playout. Was: decoded here, PLC for any hole on the spot, and the
+            // real frames discarded when they turned up a moment later.
+            if (!OpusPlayoutDecoder.file(decoded.pcm, jitter, opusSeq)) return false
             useOpus = true
-            // Recovered / concealed frames first, then the new one — all in play order.
-            for (f in frames) playback.offer(f.le())
+            if (!opusRxActive) { playback.clear(); opusRxActive = true }
             return true
         }
         if (decoded.audioType == CallMediaFrame.TYPE_WB_ADPCM) {
@@ -444,6 +465,30 @@ open class CallAudioSession(
         }
     }
 
+    /**
+     * __CALL_FLUIDITY_2026_11_21__ One 20 ms frame from the adaptive buffer, written when the
+     * speaker has at most [DEVICE_AHEAD_FRAMES] - 1 queued (the buffer, not the device, holds
+     * the delay — it can shrink it; the device cannot).
+     */
+    private fun renderFromJitter(line: AudioDevices) {
+        val ahead = (DEVICE_AHEAD_FRAMES - 1) * CallAudio.BYTES_PER_FRAME
+        while (running.get()) {
+            val q = line.queuedBytes()
+            if (q < 0 || q <= ahead) break
+            try { Thread.sleep(2) } catch (_: InterruptedException) { return }
+        }
+        val pcm = jitter.pull()
+        framesRendered.incrementAndGet()
+        when (jitter.kind()) {
+            AdaptiveJitterBuffer.Kind.EXPAND, AdaptiveJitterBuffer.Kind.LOSS_CONCEAL,
+            AdaptiveJitterBuffer.Kind.SILENCE -> framesSilenced.incrementAndGet()
+            else -> {}
+        }
+        val b = ByteArray(pcm.size * 2)
+        for (i in pcm.indices) { val v = pcm[i].toInt(); b[2 * i] = v.toByte(); b[2 * i + 1] = (v shr 8).toByte() }
+        runCatching { line.write(b, 0, b.size) }
+    }
+
     private fun pumpRender(line: AudioDevices) {
         // Duration of the last real frame. The iPhone App Store build sends ~32 ms frames
         // at ~30 pkt/s: waiting only 20 ms for one wrote 20 ms of silence between every
@@ -451,6 +496,7 @@ open class CallAudioSession(
         var waitMs = CallAudio.FRAME_MS.toLong()
         var fadeInNext = false
         while (running.get()) {
+            if (opusRxActive) { renderFromJitter(line); continue }
             val frame = playback.take(waitMs)
             // A missing frame is written as silence rather than skipped. Skipping shortens
             // the stream and every later frame plays early, which compounds — the drift a
@@ -495,9 +541,19 @@ open class CallAudioSession(
         devices?.let { runCatching { it.close() } }
         devices = null
         playback.clear()
+        jitter.reset()
+        opusSeq.reset()
     }
 
     companion object {
+        /**
+         * __CALL_FLUIDITY_2026_11_21__ Frames the render loop keeps queued in the speaker line
+         * ahead of what is playing. The line is opened with four, but filling it adds 80 ms
+         * of delay no jitter buffer can see; two is enough to ride out a scheduling hiccup
+         * of the render thread (the jitter buffer covers the network).
+         */
+        const val DEVICE_AHEAD_FRAMES = 2
+
         /** 150 × 20 ms = 3 s. Long enough that a PTT-quiet start never trips it. */
         const val MIC_BLOCKED_FRAMES = 150L
     }

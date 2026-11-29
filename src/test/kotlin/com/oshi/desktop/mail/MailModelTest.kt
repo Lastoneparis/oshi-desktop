@@ -69,6 +69,103 @@ class MailModelTest {
         }
     }
 
+    // __MAIL_UNREAD_REFRESH_2026_11_22__ offline at launch must not end the unread poll.
+    @Test fun `a launch refresh that fails offline keeps the unread poll running`() {
+        val relay = FakeMailRelay()
+        val vault = KeyVault.open(temporary.root.resolve("offline-vault"), InMemorySecretStore(), null)
+        val model = MailModel(MailClient(DesktopIdentity.generate(), vault, relay.baseUrl), Executor { it.run() })
+        relay.close()
+        assertFalse("nothing answered yet", MailModel.shouldPoll(model.state))
+        model.refresh()
+        assertFalse(model.state.hasMailbox)
+        assertFalse(model.state.mailboxAbsent)
+        assertNotNull(model.state.error)
+        assertTrue("an offline launch is retried by the poll", MailModel.shouldPoll(model.state))
+    }
+
+    @Test fun `a definite no-mailbox answer stops the poll and a claim restarts it`() {
+        FakeMailRelay().use { relay ->
+            val vault = KeyVault.open(temporary.root.resolve("absent-vault"), InMemorySecretStore(), null)
+            val model = MailModel(MailClient(DesktopIdentity.generate(), vault, relay.baseUrl), Executor { it.run() })
+            model.refresh()
+            assertTrue(model.state.mailboxAbsent)
+            assertFalse(MailModel.shouldPoll(model.state))
+            model.claim("dora") { assertNull(it) }
+            model.refresh()
+            assertFalse(model.state.mailboxAbsent)
+            assertTrue(MailModel.shouldPoll(model.state))
+        }
+    }
+
+    // __MAIL_OFFLINE_DESKTOP_2026_11_25__ owner report: offline launch offered the claim form
+    // to someone who already has a mailbox.
+    private fun cacheFor(name: String, owner: String) =
+        MailAccountCache(temporary.root.resolve("$name-${MailAccountCache.FILE_NAME}"), null, owner)
+
+    @Test fun `offline launch with a remembered mailbox shows the mailbox, not the claim form`() {
+        val identity = DesktopIdentity.generate()
+        val cache = cacheFor("remembered", identity.userKey)
+        FakeMailRelay().use { relay ->
+            val vault = KeyVault.open(temporary.root.resolve("remembered-vault"), InMemorySecretStore(), null)
+            val client = MailClient(identity, vault, relay.baseUrl)
+            val online = MailModel(client, Executor { it.run() }, accountCache = cache)
+            online.claim("erin") { assertNull(it) }
+            assertTrue(online.state.hasMailbox)
+            assertEquals("erin", cache.load()?.localpart)
+        }
+        // Next launch, the relay is gone (closed above): nothing answers.
+        val relay = FakeMailRelay().also { it.close() }
+        val vault = KeyVault.open(temporary.root.resolve("remembered-vault-2"), InMemorySecretStore(), null)
+        val model = MailModel(MailClient(identity, vault, relay.baseUrl), Executor { it.run() }, accountCache = cache)
+        assertTrue("seeded from the cache before any network", model.state.hasMailbox)
+        model.refresh()
+        assertTrue(model.state.hasMailbox)
+        assertFalse(model.state.mailboxAbsent)
+        assertTrue(model.state.unreachable)
+        assertEquals("erin", model.state.account?.localpart)
+        assertNotNull("the banner says it could not refresh", model.state.error)
+        assertEquals("a network failure never forgets the mailbox", "erin", cache.load()?.localpart)
+    }
+
+    @Test fun `offline launch with nothing remembered is unreachable, not onboarding`() {
+        val identity = DesktopIdentity.generate()
+        val cache = cacheFor("empty", identity.userKey)
+        val relay = FakeMailRelay().also { it.close() }
+        val vault = KeyVault.open(temporary.root.resolve("empty-vault"), InMemorySecretStore(), null)
+        val model = MailModel(MailClient(identity, vault, relay.baseUrl), Executor { it.run() }, accountCache = cache)
+        model.refresh()
+        assertFalse(model.state.loading)
+        assertFalse(model.state.hasMailbox)
+        assertFalse("only a 404 may show the claim form", model.state.mailboxAbsent)
+        assertTrue(model.state.unreachable)
+        assertNull(cache.load())
+    }
+
+    @Test fun `a 404 shows onboarding and forgets the remembered mailbox`() {
+        val identity = DesktopIdentity.generate()
+        val cache = cacheFor("gone", identity.userKey)
+        cache.save(MailClient.Account("old@example.com", "old", emptyList(), 10, 0, 0, 0, 0, 150, 150, 0, 0, 0))
+        FakeMailRelay().use { relay ->
+            val vault = KeyVault.open(temporary.root.resolve("gone-vault"), InMemorySecretStore(), null)
+            val model = MailModel(MailClient(identity, vault, relay.baseUrl), Executor { it.run() }, accountCache = cache)
+            assertTrue(model.state.hasMailbox)
+            model.refresh()
+            assertTrue(model.state.mailboxAbsent)
+            assertFalse(model.state.hasMailbox)
+            assertFalse(model.state.unreachable)
+            assertNull(model.state.account)
+            assertNull("the 404 clears the cache", cache.load())
+        }
+    }
+
+    @Test fun `a remembered mailbox belongs to its identity only`() {
+        val file = temporary.root.resolve("owner-${MailAccountCache.FILE_NAME}")
+        MailAccountCache(file, null, "alice-key")
+            .save(MailClient.Account("a@example.com", "a", emptyList(), 10, 0, 0, 0, 0, 150, 150, 0, 0, 0))
+        assertNull(MailAccountCache(file, null, "bob-key").load())
+        assertEquals("a", MailAccountCache(file, null, "alice-key").load()?.localpart)
+    }
+
     @Test fun `failed refresh keeps existing mailbox and failed send keeps composer`() = exercise { model, relay ->
         model.newDraft()
         model.editDraft(model.state.editingDraft!!.copy(body = "Keep me"))

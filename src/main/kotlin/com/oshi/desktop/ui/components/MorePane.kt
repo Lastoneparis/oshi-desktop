@@ -112,6 +112,8 @@ fun MorePane(
             deleteAccount = slots.deleteAccount,
             recoveryKey = slots.recoveryKey,
             version = slots.version,
+            updates = slots.updates,
+            bots = slots.bots,
         ),
         actions = SettingsActions(
             onShow = onShow,

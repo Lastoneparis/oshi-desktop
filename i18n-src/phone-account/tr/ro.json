@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Folosește contul de pe telefon",
+  "desktop.switch.body": "Folosești deja OSHI pe telefon? Folosește același cont aici: aceeași adresă, aceleași contacte. Contul actual al acestui computer nu este șters, este păstrat într-un dosar de rezervă.",
+  "desktop.switch.action": "Treci la contul de pe telefonul meu",
+  "desktop.switch.confirm": "OSHI se va închide. Deschide-l din nou, apoi lipește cheia de recuperare de pe telefon (Setări → Salvează cheile → Dezvăluie cheia) sau alege o captură de ecran a codului QR. Închide acel ecran pentru a păstra acest cont.",
+  "desktop.switch.confirm.action": "Închide OSHI și schimbă"
+}

@@ -77,10 +77,11 @@ class MessagesScreens {
         id: String, fromMe: Boolean, who: String, body: String, stamp: String,
         status: String? = null, keys: List<String> = emptyList(), poll: PollCardRow? = null,
         quote: QuoteRow? = null, attachment: String? = null,
+        location: com.oshi.desktop.ui.state.LocationCardRow? = null,
     ) = MessageRow(
         id = id, fromMe = fromMe, who = who, body = body, attachment = attachment, stamp = stamp,
         status = status, failed = false, edited = false, deleted = false, reactions = keys.joinToString(""),
-        reactionKeys = keys, sentAtMs = 1_763_480_000_000L, poll = poll, quote = quote,
+        reactionKeys = keys, sentAtMs = 1_763_480_000_000L, poll = poll, quote = quote, location = location,
     )
 
     private fun lang(en: String, fr: String, ar: String) = when (Strings.activeTag.substringBefore('-')) {
@@ -114,6 +115,13 @@ class MessagesScreens {
                 msg("3", false, "Camille", "", "17:43", poll = poll()),
                 msg("4", true, "me", lang("North gate, 18:00.", "Porte nord, 18 h.", "البوابة الشمالية، الساعة 18:00."), "17:44", "delivered",
                     quote = QuoteRow("1", "Camille", lang("Are you coming tonight?", "Tu viens ce soir ?", "هل ستأتي الليلة؟"))),
+                // __DESKTOP_1_6_PARITY__ a pinged place and a check-in, as the thread draws them.
+                msg("5", true, "me", "", "17:45", "delivered", location = com.oshi.desktop.ui.state.LocationCardRow(46.5197, 6.6323, lang("North gate", "Porte nord", "البوابة الشمالية"))),
+                msg("6", false, "Camille", "\uD83D\uDC93 " + com.oshi.desktop.i18n.t("alive.summary.confirmed"), "17:50"),
+            ),
+            alive = com.oshi.desktop.ui.state.AliveState(
+                mine = com.oshi.desktop.ui.state.AliveState.Lane(System.currentTimeMillis() - 3_600_000L * 19, 86_400),
+                theirs = com.oshi.desktop.ui.state.AliveState.Lane(System.currentTimeMillis() - 3_600_000L * 50, 172_800),
             ),
             composer = ComposerState(true, null, true, null),
             forwardTargets = listOf(GroupCandidateRow(addr('b'), "Bob"), GroupCandidateRow(addr('c'), "Inès")),
@@ -157,11 +165,12 @@ class MessagesScreens {
         ContactRow(addr('f'), "ffff…", "Spam Bot 3000", verified = false, blocked = true, safetyNumber = safety),
     )
 
-    private fun row(id: String, label: String, preview: String, unread: Int, kind: ConversationKind, minutes: Long, pinned: Boolean = false, muted: Boolean = false, type: com.oshi.desktop.group.GroupType? = null) =
+    private fun row(id: String, label: String, preview: String, unread: Int, kind: ConversationKind, minutes: Long, pinned: Boolean = false, muted: Boolean = false, type: com.oshi.desktop.group.GroupType? = null,
+                    previewKind: com.oshi.desktop.ui.state.ListPreview.Kind = com.oshi.desktop.ui.state.ListPreview.Kind.TEXT) =
         ConversationRow(
             id = id, label = label, kind = kind, messageCount = 4,
             lastActivityMs = now - minutes * 60_000, lastActivity = "%02d:%02d".format(17 - (minutes / 60).toInt(), (59 - minutes % 60).toInt()),
-            preview = preview, unread = unread, pinned = pinned, muted = muted, groupType = type,
+            preview = preview, unread = unread, pinned = pinned, muted = muted, groupType = type, previewKind = previewKind,
         )
 
     private fun state(empty: Boolean = false, selected: String? = addr('a')) = ShellState(
@@ -173,9 +182,10 @@ class MessagesScreens {
         conversations = if (empty) emptyList() else listOf(
             row(addr('a'), "Camille Laurent", lang("North gate, 18:00.", "Porte nord, 18 h.", "البوابة الشمالية، الساعة 18:00."), 0, ConversationKind.DIRECT, 2, pinned = true, muted = true),
             row("4C8579F8-9CD5-47E8-AFDD-77300D45171D", lang("Team Desk", "Équipe Accueil", "فريق الاستقبال"), lang("Inès: I do. Leaving at 7.", "Inès : Moi. Je pars à 7 h.", "إيناس: أنا. سأغادر الساعة 7."), 3, ConversationKind.GROUP, 5, pinned = true, type = com.oshi.desktop.group.GroupType.COLLABORATIVE),
-            row(addr('b'), "Bob", lang("See you tomorrow 👋", "À demain 👋", "أراك غدًا 👋"), 1, ConversationKind.DIRECT, 40),
-            row(addr('c'), "Inès", lang("📊 Where do we meet on Thursday?", "📊 On se retrouve où jeudi ?", "📊 أين نلتقي يوم الخميس؟"), 0, ConversationKind.DIRECT, 95, muted = true),
-            row(addr('d'), "Yusuf", "GIF", 0, ConversationKind.DIRECT, 300),
+            row(addr('b'), "Bob", com.oshi.desktop.i18n.t("audio.voice_message") + " · 0:07", 1, ConversationKind.DIRECT, 40, previewKind = com.oshi.desktop.ui.state.ListPreview.Kind.VOICE),
+            row(addr('c'), "Inès", lang("Where do we meet on Thursday?", "On se retrouve où jeudi ?", "أين نلتقي يوم الخميس؟"), 0, ConversationKind.DIRECT, 95, muted = true, previewKind = com.oshi.desktop.ui.state.ListPreview.Kind.POLL),
+            row(addr('d'), "Yusuf", "GIF", 0, ConversationKind.DIRECT, 300, previewKind = com.oshi.desktop.ui.state.ListPreview.Kind.GIF),
+            row(addr('e'), "Chloé", lang("North gate", "Porte nord", "البوابة الشمالية"), 0, ConversationKind.DIRECT, 400, previewKind = com.oshi.desktop.ui.state.ListPreview.Kind.LOCATION),
             row("lora!deadbeef", "radio: deadbeef", lang("unverified radio text", "texte radio non vérifié", "نص لاسلكي غير موثق"), 0, ConversationKind.LORA, 700),
         ),
         selectedId = selected, thread = null, draft = "", busy = false, notice = null,
@@ -184,6 +194,10 @@ class MessagesScreens {
     @Test
     fun render() {
         assumeTrue(System.getenv("OSHI_RENDER_MESSAGES") == "1")
+        // Never the real data dir: tiles go to a throwaway cache (OSHI_RENDER_TILE_DIR), and are
+        // only fetched at all with OSHI_RENDER_TILES=1.
+        com.oshi.desktop.ui.components.MapTiles.cacheDir = File(System.getenv("OSHI_RENDER_TILE_DIR") ?: "build/render-tiles")
+        com.oshi.desktop.ui.components.MapTiles.forceOffline = System.getenv("OSHI_RENDER_TILES") != "1"
         val base = File(System.getenv("OSHI_MESSAGES_OUT") ?: "build/screens/messages")
         val langs = (System.getenv("OSHI_MESSAGES_LANGS") ?: "en,fr,ar").split(',').map { it.trim() }
         val themes = (System.getenv("OSHI_MESSAGES_THEMES") ?: "light,dark,oled").split(',').map { it.trim() }
@@ -192,11 +206,7 @@ class MessagesScreens {
         try {
             for (l in langs) for (theme in themes) {
                 Strings.activeTag = l
-                OshiTheme.appearance = when (theme) {
-                    "dark" -> Appearance(ThemeMode.DARK, oledBlack = false)
-                    "oled" -> Appearance(ThemeMode.DARK, oledBlack = true)
-                    else -> Appearance.DEFAULT
-                }
+                OshiTheme.appearance = RenderTheme.appearance(theme)
                 val out = File(base, "$l/$theme").apply { mkdirs() }
                 fun shot(name: String, w: Int, h: Int, scale: Float = 2f, content: @Composable () -> Unit) {
                     if (only != null && name !in only) return
@@ -246,6 +256,10 @@ class MessagesScreens {
         shot("23-window-nothing-selected", 1280, 820, 2f) { window(state(selected = null), null) }
         ChatListSettings.overrideForRender(false)
         shot("24-window-classic-groups", 1280, 820, 2f) { window(state(selected = g.conversationId), g, half = ConversationFilter.Half.GROUPS) }
+        // __DESKTOP_1_6_PARITY__
+        shot("25-ping-a-place", 760, 760, 2f) { com.oshi.desktop.ui.components.LocationPingDialog(com.oshi.desktop.i18n.t("location.ping.title_to", "Camille"), { _, _, _ -> }, {}) }
+        shot("26-alive-sheet", 760, 820, 2f) { com.oshi.desktop.ui.components.AliveSheet(d.alive, "Camille", { _, _ -> }, {}) }
+        shot("27-window-narrow-900", 900, 700, 2f) { window(state(), d) }
         ChatListSettings.overrideForRender(true)
     }
 
@@ -303,6 +317,8 @@ class MessagesScreens {
                 onGif = {},
                 onCreatePoll = { _, _, _, _, _ -> },
                 onSendContact = {},
+                onSendLocation = { _, _, _ -> },
+                onAliveCheckIn = { _, _ -> },
                 contacts = contacts,
                 onSetMuted = {},
                 onSetChatPinned = {},

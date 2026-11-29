@@ -122,6 +122,8 @@ data class ThreadChromePreview(
     val reportMemberAddress: String? = null,
     /** __LOCK_STOPS_CAMERA__ the composer's camera panel starts open (renderer / tests). */
     val cameraOpen: Boolean = false,
+    /** __GROUP_INFO_SETTINGS_2026_11_20__ a group-settings dialog starts open (renderer). */
+    val groupDialog: GroupSettingsDialog? = null,
 )
 
 val LocalThreadChromePreview = staticCompositionLocalOf { ThreadChromePreview() }
@@ -453,6 +455,10 @@ class ThreadChromeActions(
      * menu's Reply privately is the same action with the message quoted).
      */
     val onReplyPrivatelyToMember: ((String) -> Unit)? = null,
+    /** __DESKTOP_1_6_PARITY__ open the safety check-in sheet (1:1 only). */
+    val onAlive: (() -> Unit)? = null,
+    /** __GROUP_INFO_SETTINGS_2026_11_20__ the group settings of GROUP_INFO_SETTINGS_SPEC §5 (groups only). */
+    val groupSettings: GroupSettingsActions? = null,
 )
 
 /** Muted, whatever the kind: a group's flag or a 1:1's (both land in `groupMuted`). */
@@ -474,13 +480,20 @@ fun ThreadHeaderBar(
     wallpaperActive: Boolean,
     menuOpen: Boolean,
     onMenuOpen: (Boolean) -> Unit,
+    /** __WALLPAPER_BLUR_2026_11_21__ transparent when the bar is frosted over the thread (`frostedBar`). */
+    ground: Color = OshiTheme.background,
 ) {
     val isGroup = thread.kind == ConversationKind.GROUP
+    // __GROUP_HEADER_ISLAND_2026_11_24__ groups get the floating header (GroupHeaderBar.kt).
+    if (isGroup) {
+        GroupThreadHeaderBar(thread, actions, searchOpen, wallpaperActive, menuOpen, onMenuOpen, ground)
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .background(OshiTheme.background)
+            .background(ground)
             .padding(start = OshiTheme.lg, end = OshiTheme.sm, top = OshiTheme.sm, bottom = OshiTheme.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(OshiTheme.xs),
@@ -514,7 +527,7 @@ fun ThreadHeaderBar(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     // Groups carry the avatar mark; only the unusual kinds say what they are.
-                    if (thread.kind == ConversationKind.BOT || thread.kind == ConversationKind.LORA) KindBadge(thread.kind)
+                    if (thread.kind == ConversationKind.BOT || thread.kind == ConversationKind.LORA || thread.kind == ConversationKind.MESHCORE) KindBadge(thread.kind)
                     if (thread.isMuted) GlyphIcon(Glyph.BELL_SLASH, Ink.soft, 14.dp)
                     // __CONVERSATION_VERIFY_2027__ a verified contact carries the shield, as on the phones.
                     if (!isGroup && thread.verified) ConvGlyphIcon(ConvGlyph.SHIELD_CHECK, OshiTheme.success, 15.dp)
@@ -575,7 +588,7 @@ private fun ThreadSubline(thread: ThreadView) {
 
 /** The "⋯" menu: info and content — preferences — report / block — leave / delete. */
 @Composable
-private fun ThreadOverflowItems(thread: ThreadView, a: ThreadChromeActions, wallpaperActive: Boolean, close: () -> Unit) {
+internal fun ThreadOverflowItems(thread: ThreadView, a: ThreadChromeActions, wallpaperActive: Boolean, close: () -> Unit) {
     val isGroup = thread.kind == ConversationKind.GROUP
     fun run(f: () -> Unit): () -> Unit = { close(); f() }
 
@@ -613,6 +626,7 @@ private fun ThreadOverflowItems(thread: ThreadView, a: ThreadChromeActions, wall
             onClick = run { set(!thread.offlineOnly) },
         )
     }
+    a.onAlive?.let { ChromeMenuItem(Glyph.HEART, t("alive.title"), onClick = run(it)) }
     a.onExport?.let { ChromeMenuItemIcon({ c -> ConvGlyphIcon(ConvGlyph.EXPORT, c, 18.dp) }, t("conv.export.menu"), onClick = run(it)) }
 
     if (a.onReport != null || a.onSetBlocked != null) {
@@ -649,6 +663,11 @@ fun ThreadInfoPanel(
 ) {
     val isGroup = thread.kind == ConversationKind.GROUP
     var addingMembers by remember(thread.conversationId) { mutableStateOf(false) }
+    // __GROUP_INFO_SETTINGS_2026_11_20__
+    val settingsView = thread.groupSettings?.takeIf { isGroup }
+    val settingsActions = actions.groupSettings?.takeIf { isGroup && settingsView != null }
+    val previewDialog = LocalThreadChromePreview.current.groupDialog
+    var settingsDialog by remember(thread.conversationId) { mutableStateOf(previewDialog) }
     Row(modifier.fillMaxHeight()) {
         Box(Modifier.width(Metrics.hairline).fillMaxHeight().background(OshiTheme.separator))
         Column(
@@ -735,6 +754,11 @@ fun ThreadInfoPanel(
                     }
                 }
 
+                // __GROUP_INFO_SETTINGS_2026_11_20__ §5 items 3-8: type, link and the settings rows.
+                if (settingsView != null && settingsActions != null) {
+                    GroupSettingsBlock(settingsView, thread.groupInviteLink, settingsActions) { settingsDialog = it }
+                }
+
                 // The address: moved here from the header, selectable, with a copy button.
                 InfoSection(if (isGroup) t("group_id") else t("address.public_key")) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -759,6 +783,8 @@ fun ThreadInfoPanel(
                     actions.onOpenGallery?.let { InfoRow(Glyph.IMAGE, t("media_gallery.title"), trailing = "${thread.media.size}", onClick = it) }
                     actions.onShowInvite?.let { InfoRow(Glyph.LINK, t("group.invite_link"), onClick = it) }
                     actions.onChangePicture?.let { InfoRow(Glyph.IMAGE, t("group.change_picture"), onClick = it) }
+                    // __GROUP_HEADER_ISLAND_2026_11_24__ was only in the header's ⋯ menu.
+                    actions.onRemovePicture?.let { InfoRow(Glyph.CLOSE, t("group.remove_picture"), onClick = it) }
                     actions.onVerify?.let { InfoRowIcon({ c -> ConvGlyphIcon(ConvGlyph.SHIELD_CHECK, c, 18.dp) }, t("safety.title"), trailing = if (thread.verified) t("safety.verified") else t("safety.not_verified"), onClick = it) }
                     actions.onSetChatPinned?.let { set ->
                         InfoRowIcon({ c -> ConvGlyphIcon(if (thread.conversationPinned) ConvGlyph.UNPIN else ConvGlyph.PIN_TOP, c, 18.dp) },
@@ -770,6 +796,12 @@ fun ThreadInfoPanel(
                     actions.onSetOfflineOnly?.let { set ->
                         InfoRow(Glyph.LOCK, if (thread.offlineOnly) t("offline_only.menu.off") else t("offline_only.menu.on")) { set(!thread.offlineOnly) }
                     }
+                }
+
+                // __GROUP_INFO_SETTINGS_2026_11_20__ §5 item 10: administrators.
+                if (settingsView != null) {
+                    Spacer(Modifier.height(OshiTheme.md))
+                    GroupAdminsBlock(settingsView)
                 }
 
                 // Members.
@@ -803,12 +835,22 @@ fun ThreadInfoPanel(
                     }
                 }
 
+                // __GROUP_INFO_SETTINGS_2026_11_20__ §5 items 12-13 (admins only).
+                if (settingsView != null) {
+                    Spacer(Modifier.height(OshiTheme.md))
+                    GroupModerationBlock(settingsView) { settingsDialog = it }
+                }
+
                 // Destructive, last and red.
                 val danger = buildList<Triple<Glyph, String, () -> Unit>> {
                     actions.onReport?.let { add(Triple(Glyph.FLAG, if (isGroup) t("group.report_group") else t("report.contact_title"), it)) }
                     actions.onSetBlocked?.let { set -> add(Triple(Glyph.BLOCK, blockLabel(thread)) { set(!thread.isBlocked) }) }
-                    actions.onLeave?.let { add(Triple(Glyph.LEAVE, t("groups.leave"), it)) }
-                    actions.onDelete?.let { add(Triple(Glyph.TRASH, t("button_delete_group"), it)) }
+                    actions.onLeave?.let { add(Triple(Glyph.LEAVE, if (settingsActions != null) t("gs_leave_group") else t("groups.leave"), it)) }
+                    // §2.9: an admin chooses "for everyone" or "for me".
+                    actions.onDelete?.let { del ->
+                        if (settingsActions != null) add(Triple(Glyph.TRASH, t("gs_delete_group")) { settingsDialog = GroupSettingsDialog.DELETE })
+                        else add(Triple(Glyph.TRASH, t("button_delete_group"), del))
+                    }
                 }
                 if (danger.isNotEmpty()) {
                     Spacer(Modifier.height(OshiTheme.md))
@@ -816,6 +858,9 @@ fun ThreadInfoPanel(
                 }
             }
         }
+    }
+    if (settingsView != null && settingsActions != null) {
+        GroupSettingsDialogs(settingsDialog, settingsView, thread.groupInviteLink, settingsActions) { settingsDialog = null }
     }
 }
 
@@ -840,7 +885,7 @@ private fun QuickTile(label: String, icon: @Composable (Color) -> Unit, onClick:
 }
 
 @Composable
-private fun InfoSection(title: String, content: @Composable () -> Unit) {
+internal fun InfoSection(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = OshiTheme.lg, vertical = OshiTheme.xs)) {
         Text(
             title,
@@ -861,7 +906,7 @@ private fun InfoSection(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun InfoCard(content: @Composable () -> Unit) {
+internal fun InfoCard(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -962,7 +1007,8 @@ private fun MemberMenu(m: GroupMemberRow, a: ThreadChromeActions, admin: Boolean
             }
             if (admin) {
                 ChromeMenuSeparator()
-                ChromeMenuItem(Glyph.TRASH, t("group.member.remove_member"), danger = true) { open = false; a.onRemoveMember(m.address) }
+                // __GROUP_INFO_SETTINGS_2026_11_20__ §2.7: removing IS banning (the key is tombstoned).
+                ChromeMenuItem(Glyph.TRASH, if (a.groupSettings != null) t("gs_ban") else t("group.member.remove_member"), danger = true) { open = false; a.onRemoveMember(m.address) }
             }
         }
     }

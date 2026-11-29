@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Usar a conta do seu telemóvel",
+  "desktop.switch.body": "Já usa o OSHI no telemóvel? Use a mesma conta aqui: mesmo endereço, mesmos contactos. A conta atual deste computador não é eliminada, fica guardada numa pasta de cópia de segurança.",
+  "desktop.switch.action": "Mudar para a conta do meu telemóvel",
+  "desktop.switch.confirm": "O OSHI vai fechar. Abra-o novamente e cole a chave de recuperação do telemóvel (Definições → Cópia de segurança das chaves → Revelar chave) ou escolha uma captura de ecrã do código QR. Feche esse ecrã para manter esta conta.",
+  "desktop.switch.confirm.action": "Fechar o OSHI e mudar"
+}

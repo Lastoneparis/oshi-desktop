@@ -8,6 +8,8 @@
 # 3. uploads to a staging dir, re-hashes ON THE SERVER, then swaps files in with mv
 # 4. rewrites the SHA-256 table + version on /desktop in every language (server + repo copy)
 # 5. checks every link and the live page
+# 6. builds, signs and publishes downloads/desktop-latest.json(.sig) for the in-app updater
+#    (sign_update_manifest.sh; needs ~/.oshi-release/desktop-update-ed25519.key)
 #
 # macOS: NOT published here. The Mac app ships through the Mac App Store and the page
 # points there. Never add a .dmg link.
@@ -23,8 +25,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SITE_REPO="$(cd "$HERE/../.." && pwd)/ServerVPS/Site_oshi"
 WORK="${WORK:-${TMPDIR:-/tmp}/oshi-desktop-$VER}"
 FILES=(OSHI-Desktop-Setup.exe OSHI-Desktop.msi oshi-desktop-amd64.deb oshi-desktop.x86_64.rpm)
+# Step 6 signs the update manifest: fail NOW, not after the installers are already swapped in.
+[ -f "${UPDATE_KEY:-$HOME/.oshi-release/desktop-update-ed25519.key}" ] || {
+  echo "no update signing key at ${UPDATE_KEY:-$HOME/.oshi-release/desktop-update-ed25519.key} (see release/update_manifest.py)" >&2; exit 1; }
 
-echo "== 1/5 download $TAG from GitHub"
+echo "== 1/6 download $TAG from GitHub"
 mkdir -p "$WORK" && cd "$WORK"
 gh release download "$TAG" -R Lastoneparis/oshi-desktop --clobber \
   -p 'OSHI-Desktop-Setup.exe' -p 'OSHI-Desktop.msi' -p 'oshi-desktop-amd64.deb' -p 'oshi-desktop.x86_64.rpm' \
@@ -49,11 +54,11 @@ for s in SHA256SUMS*.txt; do
   done
 done
 
-echo "== 2/5 back up what is live now"
+echo "== 2/6 back up what is live now"
 OLD=$(ssh -i "$KEY" "$HOST" "grep -o -E '\"softwareVersion\":\"[0-9.]+\"' $WEB/desktop.html | grep -o -E '[0-9.]+' | head -1" || echo unknown)
 ssh -i "$KEY" "$HOST" "cd $WEB/downloads && mkdir -p prev-desktop-$OLD && for f in ${FILES[*]}; do [ -f \$f ] && [ ! -f prev-desktop-$OLD/\$f ] && cp -p \$f prev-desktop-$OLD/; done; ls prev-desktop-$OLD"
 
-echo "== 3/5 upload to staging, verify on the server, swap in"
+echo "== 3/6 upload to staging, verify on the server, swap in"
 ssh -i "$KEY" "$HOST" "mkdir -p $WEB/downloads/.incoming-$VER"
 scp -i "$KEY" "${FILES[@]}" "$HOST:$WEB/downloads/.incoming-$VER/"
 ssh -i "$KEY" "$HOST" "set -e; cd $WEB/downloads/.incoming-$VER
@@ -64,7 +69,7 @@ cp -p oshi-desktop-amd64.deb ../oshi-desktop_${VER}-1_amd64.deb; cp -p oshi-desk
 for f in ${FILES[*]}; do mv -f \$f ../\$f; done
 cd .. && rmdir .incoming-$VER"
 
-echo "== 4/5 checksum table + version on every /desktop page"
+echo "== 4/6 checksum table + version on every /desktop page"
 EDIT="s#(<td>OSHI-Desktop-Setup\\.exe</td><td>)[0-9a-f]{64}#\${1}$H_EXE#g;
 s#(<td>OSHI-Desktop\\.msi</td><td>)[0-9a-f]{64}#\${1}$H_MSI#g;
 s#(<td>oshi-desktop-amd64\\.deb</td><td>)[0-9a-f]{64}#\${1}$H_DEB#g;
@@ -79,9 +84,15 @@ grep -c '$H_EXE' desktop.html */desktop.html"
 for p in "$SITE_REPO"/desktop.html "$SITE_REPO"/*/desktop.html; do [ -f "$p" ] && perl -0pi -e "$EDIT" "$p"; done
 echo "(repo copies under ServerVPS/Site_oshi updated — commit them)"
 
-echo "== 5/5 live checks"
+echo "== 5/6 live checks"
 for f in "${FILES[@]}"; do
   printf '%-26s ' "$f"; curl -sI "https://oshi-messenger.com/downloads/$f" | grep -i -E '^(HTTP|content-length)' | tr -d '\r' | tr '\n' ' '; echo
 done
 curl -s https://oshi-messenger.com/desktop | grep -o -E "$H_EXE|softwareVersion\":\"[0-9.]+\"" | sort -u
+# __DESKTOP_AUTO_UPDATE_2026_11_21__ Last, once the installers are live: the signed manifest
+# the in-app updater reads (downloads/desktop-latest.json + .sig). Built from the files hashed
+# above, signed with ~/.oshi-release/desktop-update-ed25519.key, checked against the SERVED files
+# and against the key compiled into the app. NOTES=<file.json> adds release notes.
+echo "== 6/6 signed update manifest (in-app updater)"
+"$HERE/sign_update_manifest.sh" "$TAG" --dir "$WORK" --upload
 echo "DONE: OSHI desktop $VER is live on https://oshi-messenger.com/desktop"

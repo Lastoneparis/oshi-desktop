@@ -86,6 +86,8 @@ object AnimatedGif {
             val w = codec.width
             val h = codec.height
             if (w <= 0 || h <= 0) return null
+            // __IMAGE_PIXEL_BOMB_2026_11_20__ allocPixels below is at SOURCE size.
+            if (!com.oshi.desktop.media.SafeImage.withinBudget(w, h)) return null
             val scale = if (maxPx in 1 until w) maxPx.toFloat() / w else 1f
             val ow = maxOf(1, (w * scale).toInt())
             val oh = maxOf(1, (h * scale).toInt())

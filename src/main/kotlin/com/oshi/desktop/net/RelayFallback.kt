@@ -26,6 +26,12 @@ import javax.net.ssl.SSLHandshakeException
  * handshake) at once; any other transport failure (reset, EOF, read timeout) when it is the
  * 2nd in a row within [STREAK_MS]. HTTP statuses never count.
  *
+ * __RELAY_LIST_CH1_2026_11_19__ Several relays, in order ([RELAY_URLS], same list as Android
+ * `OhttpConfig.FALLBACK_RELAY_URLS`): a call tries the preferred one and, on any relay-hop
+ * failure except a gateway key mismatch (same gateway behind every relay), the NEXT one, each
+ * at most once per call. The one that answered becomes preferred. A retry through another
+ * relay may duplicate a request whose reply was lost: the v2 idempotency cache answers it.
+ *
  * Privacy: no worse than direct — the relay sees the client IP and ciphertext, the gateway
  * sees content but only the relay's address. OSHI runs both: circumvention, not OHTTP's
  * operator separation. The user's own "Privacy relay" setting, when ON, takes precedence
@@ -33,8 +39,16 @@ import javax.net.ssl.SSLHandshakeException
  * main server: it does not help against an AS-wide block or a whitelist.
  */
 object RelayFallback {
-    /** Same constant as Android's `OhttpConfig.FALLBACK_RELAY_URL` (§9 of the threat model). */
-    const val RELAY_URL = "https://foodies.agency/api/v1/batch"
+    /**
+     * Same list as Android's `OhttpConfig.FALLBACK_RELAY_URLS` (§9 of the threat model):
+     *  1. foodies.agency — 213.199.60.210, Contabo (same provider as the main server);
+     *  2. CH-1 Gland — 84.75.255.200, UP-NETWORK AS213929 (Switzerland, not Contabo).
+     */
+    val RELAY_URLS: List<String> = listOf(
+        "https://foodies.agency/api/v1/batch",
+        "https://static-84-75-255-200.sslip.io/api/v1/batch",
+    )
+    val RELAY_URL: String get() = RELAY_URLS[0]
     const val WINDOW_MS: Long = 15 * 60_000L
     const val STREAK_MS: Long = 3 * 60_000L
 
@@ -43,20 +57,38 @@ object RelayFallback {
     @Volatile private var streak = 0
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
-    @Volatile private var override: DesktopOhttpTransport? = null
-    @Volatile private var cached: DesktopOhttpTransport? = null
+    @Volatile private var override: List<DesktopOhttpTransport>? = null
+    @Volatile private var cached: List<DesktopOhttpTransport>? = null
+    /** Index (into the configured list) of the relay that answered last. */
+    @Volatile private var preferred = 0
     /** Off in a process that sets `-Doshi.relay.fallback=off` (or the harness/tests' choice). */
     @Volatile private var disabled = System.getProperty("oshi.relay.fallback") == "off"
 
-    fun transport(): DesktopOhttpTransport? {
+    private fun configured(): List<DesktopOhttpTransport> {
         override?.let { return it }
-        if (disabled) return null
+        if (disabled) return emptyList()
         cached?.let { return it }
-        return DesktopOhttp.build(RELAY_URL, OhttpConfig.PINNED_KEYS_HEX)?.also { cached = it }
+        return RELAY_URLS.mapNotNull { DesktopOhttp.build(it, OhttpConfig.PINNED_KEYS_HEX) }.also { cached = it }
     }
 
+    /** All relays, in the order the next call tries them (preferred first); empty = feature off. */
+    fun transports(): List<DesktopOhttpTransport> {
+        val all = configured()
+        if (all.size < 2) return all
+        val p = preferred.coerceIn(0, all.size - 1)
+        return all.subList(p, all.size) + all.subList(0, p)
+    }
+
+    fun transport(): DesktopOhttpTransport? = transports().firstOrNull()
+
     /** Tests / harness: a local relay (null + [setDisabled] true = feature off). */
-    fun overrideForTests(t: DesktopOhttpTransport?) { override = t; reset() }
+    fun overrideForTests(t: DesktopOhttpTransport?) = overrideAllForTests(t?.let { listOf(it) })
+    fun overrideAllForTests(list: List<DesktopOhttpTransport>?) { override = list?.takeIf { it.isNotEmpty() }; preferred = 0; reset() }
+
+    /** [t] answered: later calls try it first. */
+    fun onRelaySuccess(t: DesktopOhttpTransport) {
+        val i = configured().indexOf(t); if (i >= 0) preferred = i
+    }
     fun setDisabled(off: Boolean) { disabled = off; reset() }
 
     fun active(): Boolean = clock() < activeUntil
@@ -76,7 +108,7 @@ object RelayFallback {
         return false
     }
 
-    /** The relay itself failed to connect: let the next call probe direct again. */
+    /** Every relay failed (last error [e]); unreachable: let the next call probe direct again. */
     fun onRelayFailure(e: Throwable) {
         if (e is IOException && DesktopCover.ShortConnections.isTransportFailure(e) && isConnectPhase(e)) activeUntil = 0L
     }

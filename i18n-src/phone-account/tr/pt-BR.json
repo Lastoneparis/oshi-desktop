@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Usar a conta do seu celular",
+  "desktop.switch.body": "Já usa o OSHI no celular? Use a mesma conta aqui: mesmo endereço, mesmos contatos. A conta atual deste computador não é excluída, ela fica guardada em uma pasta de backup.",
+  "desktop.switch.action": "Mudar para a conta do meu celular",
+  "desktop.switch.confirm": "O OSHI será fechado. Abra-o novamente e cole a chave de recuperação do celular (Configurações → Backup das Chaves → Revelar Chave) ou escolha uma captura de tela do código QR. Feche essa tela para manter esta conta.",
+  "desktop.switch.confirm.action": "Fechar o OSHI e mudar"
+}

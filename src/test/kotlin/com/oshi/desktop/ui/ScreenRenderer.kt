@@ -100,11 +100,7 @@ object ScreenRenderer {
         // in that appearance, into a sub-directory named after it, so Dark and OLED can be put
         // side by side. Unset, nothing changes: light, straight into the output directory.
         val theme = System.getenv("OSHI_RENDER_THEME")?.lowercase()
-        OshiTheme.appearance = when (theme) {
-            "dark" -> Appearance(ThemeMode.DARK, oledBlack = false)
-            "oled" -> Appearance(ThemeMode.DARK, oledBlack = true)
-            else -> Appearance.DEFAULT
-        }
+        OshiTheme.appearance = if (theme.isNullOrBlank()) Appearance.DEFAULT else RenderTheme.appearance(theme)
         val base = File(args.firstOrNull() ?: "build/screens")
         val out = (if (theme.isNullOrBlank()) base else File(base, theme)).apply { mkdirs() }
 
@@ -153,6 +149,8 @@ object ScreenRenderer {
         // overlay and the "waiting for disguised connection" bubble.
         PrivacyDisguiseScreens.renderAll(out)
         PrivacyDisguiseScreens.renderRestrictedHint(out)
+        // __GROUP_INFO_SETTINGS_2026_11_20__ the group info settings, in this run's language and theme.
+        GroupInfoScreens.renderSet(File(out, "group-info"))
         render(File(out, "01-messages-list.png"), SIDEBAR, H) {
             ConversationListPane(
                 state = demoState(),
@@ -473,6 +471,7 @@ object ScreenRenderer {
      */
     private fun checkNotBlank(dir: File) {
         for (f in dir.listFiles().orEmpty().sortedBy { it.name }) {
+            if (!f.isFile) continue   // group-info/ etc. are sub-directories, not frames
             val img = javax.imageio.ImageIO.read(f) ?: continue
             var sum = 0.0
             var sumSq = 0.0

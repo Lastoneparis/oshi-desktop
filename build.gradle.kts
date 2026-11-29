@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "com.oshi.desktop"
-version = "1.5.1"
+version = "1.6.7"
 
 /**
  * Where the two shipped trees live.
@@ -733,7 +733,9 @@ dependencies {
     // between phone and desktop would surface as undecryptable messages, not as a build
     // error.
     implementation("org.bouncycastle:bcprov-jdk18on:1.81")
-    implementation("org.json:json:20231013")
+    // __DEPENDENCY_AUDIT_2026_11_20__ 20231013 → 20260814: CVE-2026-59171 (GHSA-ghc9-756g-vrcv),
+    // unbounded numeric string DoS in JSONTokener, fixed in 20260719 — and every peer payload is org.json.
+    implementation("org.json:json:20260814")
     // __TLS_LOOK_2026_11_19__ see the TLS LOOK block above. The classifier jar carries the
     // classes AND the host native.
     conscryptNativeClassifier?.let { implementation("org.conscrypt:conscrypt-openjdk:$conscryptVersion:$it") }
@@ -748,6 +750,10 @@ dependencies {
     // editing that app's dependency injection to share a crypto file. A 2 KB jar is the
     // cheaper of the two by a wide margin.
     implementation("javax.inject:javax.inject:1")
+    // __SCREEN_CAPTURE_PROTECTION_2026_11_20__ JNA for user32 SetWindowDisplayAffinity and
+    // dwmapi DwmSetWindowAttribute (Windows only; never loaded on macOS/Linux). The FFM API
+    // would avoid the dependency but needs JDK 22; this project targets 11 and bundles 17/21.
+    implementation("net.java.dev.jna:jna:5.17.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.zxing:javase:3.5.3")
 
@@ -902,6 +908,30 @@ tasks.register<JavaExec>("renderSettingsScreens") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.oshi.desktop.ui.SettingsScreens")
     args(layout.buildDirectory.dir("screens-settings").get().asFile.absolutePath)
+    systemProperty("skiko.renderApi", "SOFTWARE")
+}
+
+// __GROUP_INFO_SETTINGS_2026_11_20__ The group info settings (GROUP_INFO_SETTINGS_SPEC §5) in
+// en/fr × light/OLED (OSHI_RENDER_LANGS / OSHI_RENDER_THEMES narrow or widen it). Same method.
+tasks.register<JavaExec>("renderGroupInfoScreens") {
+    group = "verification"
+    description = "Renders the group info settings to build/screens-group-info as PNG, without opening a window."
+    dependsOn(tasks.named("testClasses"))
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.oshi.desktop.ui.GroupInfoScreens")
+    args(layout.buildDirectory.dir("screens-group-info").get().asFile.absolutePath)
+    systemProperty("skiko.renderApi", "SOFTWARE")
+}
+
+// __GROUP_COMMENTS_2026_11_21__ Comments under channel posts (GROUP_INFO_SETTINGS_SPEC §2.12.6) in
+// en/fr × light/OLED; -PcommentsShots=<dir> writes elsewhere. Same method as above.
+tasks.register<JavaExec>("renderCommentsScreens") {
+    group = "verification"
+    description = "Renders the comment bar, thread panel and switch to build/screens-comments as PNG, without opening a window."
+    dependsOn(tasks.named("testClasses"))
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.oshi.desktop.ui.CommentsScreens")
+    args(providers.gradleProperty("commentsShots").orNull ?: layout.buildDirectory.dir("screens-comments").get().asFile.absolutePath)
     systemProperty("skiko.renderApi", "SOFTWARE")
 }
 
@@ -1075,10 +1105,11 @@ tasks.test {
 //     for the shipped Mac Catalyst app, so it is the only platform where the credential
 //     exists today.
 //
-// UPDATES are likewise NOT implemented: an .msi with a stable --win-upgrade-uuid upgrades
-// in place when a newer version is installed over it, and apt/dnf upgrade from a repo
-// that does not exist yet. There is no in-app updater and this file must not pretend
-// otherwise. That is the honest state of row 1.6's "updates" third.
+// UPDATES: an .msi with a stable --win-upgrade-uuid upgrades in place when a newer version is
+// installed over it, and that is what the in-app updater relies on (__DESKTOP_AUTO_UPDATE_2026_11_21__,
+// `com.oshi.desktop.update`): it reads the Ed25519-signed `downloads/desktop-latest.json`, downloads
+// the MSI (Windows) or the .deb/.rpm that owns the install (Linux), checks size + SHA-256 from the
+// signed manifest, and runs msiexec / pkexec apt-get|dnf. There is still no apt/dnf REPOSITORY.
 
 /** Installed application name. Also the .app / Start Menu / launcher name. */
 val appName = "OSHI"
@@ -1473,6 +1504,10 @@ fun registerJpackage(
                 // cannot be substituted for it, which is exactly what `LlamaNative.diagnose`
                 // tells a user who has the file in the right place and the wrong variable.
                 "--java-options", "-Djava.library.path=${'$'}APPDIR",
+                // __NO_CORE_DUMP_2026_11_20__ a JVM crash must not write a core file: it is the whole
+                // heap — decrypted messages, the vault's master key, ratchet state — in the clear,
+                // wherever the OS puts cores. (hs_err_pid*.log, a text summary, is left as is.)
+                "--java-options", "-XX:-CreateCoredumpOnCrash",
             ) + (
                 // __LINUX_WM_CLASS_2026_11_19__ lets Main set the X11 WM_CLASS to "OSHI" so GNOME/KDE
                 // match the running window to the menu entry (StartupWMClass=OSHI in OSHI.desktop)
@@ -1651,8 +1686,52 @@ val packageDeb = registerJpackage(
         "--linux-menu-group", "Network",
         "--linux-shortcut",
         "--linux-deb-maintainer", debMaintainer,
+        // __LINUX_SECRET_TOOL_DEPENDENCY_2026_11_21__ The identity key goes to the keyring through
+        // `secret-tool`, which a stock Ubuntu 24.04 desktop does NOT have (libsecret-1-0 yes,
+        // libsecret-tools no — checked against the release manifest). jpackage's own dependency
+        // scan only sees LINKED libraries, never a program we exec, so every Ubuntu user fell to the
+        // passphrase path (until 1.6.1: a failure window asking for an environment variable). The
+        // PC smoke run installed libsecret-tools itself and never saw it.
+        "--linux-package-deps", "libsecret-tools",
     ) + resourceDirArgs("linux"),
 )
+
+/**
+ * __DEB_T64_DEPENDENCY_2026_11_21__ jpackage maps each linked library to the package that owns it
+ * ON THE BUILD HOST. Built on Ubuntu 24.04 that is `libasound2t64` — a name that does not exist on
+ * Ubuntu 22.04, Linux Mint 21, Debian 12 or anything before the 64-bit time_t transition, so apt
+ * refused the .deb there outright ("libasound2t64 is not installable"). The t64 package Provides
+ * `libasound2`, so `libasound2t64 | libasound2` installs on both generations. Rewritten in the
+ * built package's control file; any other `*t64` dependency gets the same alternative.
+ */
+packageDeb.configure {
+    doLast {
+        val deb = jpackageOutputDir.get().asFile.listFiles { f -> f.name.endsWith(".deb") }?.maxByOrNull { it.lastModified() }
+            ?: throw GradleException("packageDeb produced no .deb")
+        val work = layout.buildDirectory.dir("jpackage/deb-rewrite").get().asFile.apply { deleteRecursively(); mkdirs() }
+        fun run(vararg cmd: String) {
+            val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            if (p.waitFor() != 0) throw GradleException("${cmd.joinToString(" ")} failed:\n$out")
+        }
+        run("dpkg-deb", "-R", deb.absolutePath, work.absolutePath)
+        val control = File(work, "DEBIAN/control")
+        val before = control.readText()
+        val after = before.lines().joinToString("\n") { line ->
+            if (!line.startsWith("Depends:")) line
+            else "Depends: " + line.removePrefix("Depends:").split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ") { dep ->
+                val name = dep.substringBefore(' ')
+                if (name.endsWith("t64") && '|' !in dep) "$dep | ${name.removeSuffix("t64")}" else dep
+            }
+        }
+        if (after != before) {
+            control.writeText(after)
+            run("fakeroot", "dpkg-deb", "-Zxz", "--build", "--root-owner-group", work.absolutePath, deb.absolutePath)
+            logger.lifecycle("[packageDeb] " + after.lines().first { it.startsWith("Depends:") })
+        }
+        work.deleteRecursively()
+    }
+}
 
 val packageRpm = registerJpackage(
     "packageRpm", "rpm", "Linux",
@@ -1667,6 +1746,10 @@ val packageRpm = registerJpackage(
         "--linux-shortcut",
         // Keep repository, RPM metadata and downstream inventory aligned. LICENSE is MIT.
         "--linux-rpm-license-type", "MIT",
+        // __LINUX_SECRET_TOOL_DEPENDENCY_2026_11_21__ as a FILE dependency: the package that owns
+        // it is `libsecret` on Fedora/RHEL and `secret-tool` on openSUSE, and dnf/zypper both
+        // resolve /usr/bin paths.
+        "--linux-package-deps", "/usr/bin/secret-tool",
     ) + resourceDirArgs("linux"),
 )
 

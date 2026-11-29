@@ -45,10 +45,10 @@ object ProtocolRegistration {
 
     private fun ensure(exe: String) {
         val want = commandValue(exe)
-        val current = run(listOf("reg", "query", "$KEY\\shell\\open\\command", "/ve"), emptyMap())
+        val current = run(listOf(com.oshi.desktop.store.WindowsTools.REG, "query", "$KEY\\shell\\open\\command", "/ve"), emptyMap())
         if (parseDefault(current) == want) return
         run(
-            listOf("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", SCRIPT),
+            listOf(com.oshi.desktop.store.WindowsTools.POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", SCRIPT),
             mapOf("OSHI_OPEN_CMD" to want, "OSHI_ICON" to "\"$exe\",0"),
         )
     }

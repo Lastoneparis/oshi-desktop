@@ -1,6 +1,7 @@
 package com.oshi.desktop.app
 
 import com.oshi.desktop.group.GroupDefinition
+import com.oshi.desktop.group.GroupEvents
 import com.oshi.desktop.group.GroupIdentity
 import com.oshi.desktop.group.GroupMember
 import com.oshi.desktop.group.GroupType
@@ -62,6 +63,8 @@ import com.oshi.desktop.group.MinimalGroupUpdate
  */
 class GroupIngest(
     private val groups: GroupStore,
+    /** __GROUP_INFO_SETTINGS_2026_11_20__ event timestamps and the join rate limit only. */
+    private val clock: () -> Long = System::currentTimeMillis,
     private val selfAddress: () -> String,
 ) {
 
@@ -181,6 +184,9 @@ class GroupIngest(
                 )
             }
             groups.put(incoming)
+            // __GROUP_INFO_SETTINGS_2026_11_20__ §2.5: we just joined — the welcome, once.
+            showWelcomeOnce(incoming)
+            groups.setPendingJoin(gid, false)
             return Result(Outcome.CREATED, gid, "group created from ${sender.take(12)}…")
         }
 
@@ -197,9 +203,77 @@ class GroupIngest(
             return Result(Outcome.LEFT, gid, "removed from the roster by ${sender.take(12)}… (${decision.reason})")
         }
 
-        if (merged == current) return Result(Outcome.NO_CHANGE, gid, decision.reason)
+        // __GROUP_INFO_SETTINGS_2026_11_20__ §2.1 rule 3: a non-admin's settings are ignored whole.
+        val detail = decision.reason + if (GroupUpdateAuthorizer.settingsRefused(incoming, decision)) " (settings-not-admin)" else ""
+        // A private-link join completes: the admin's definition replaces our stub (§2.5).
+        if (groups.isPendingJoin(gid)) { showWelcomeOnce(merged); groups.setPendingJoin(gid, false) }
+        if (merged == current) return Result(Outcome.NO_CHANGE, gid, detail)
         groups.put(merged)
-        return Result(Outcome.UPDATED, gid, decision.reason)
+        // §2.8 recent events, attributed to the authenticated sender.
+        groups.appendEvents(gid, GroupEvents.diff(current, merged, sender, clock()), clock())
+        return Result(Outcome.UPDATED, gid, detail)
+    }
+
+    /** §2.5: one local welcome per group id per device, when the definition carries one. */
+    private fun showWelcomeOnce(g: GroupDefinition) {
+        val text = g.settings?.welcome?.takeIf { it.isNotBlank() } ?: return
+        groups.markWelcomeShown(g.groupId, text)
+    }
+
+    /** §3.3 rule 6: accepted public-link joins per group, this device, last hour (in memory). */
+    private val acceptedJoins = HashMap<String, ArrayDeque<Long>>()
+
+    @Synchronized
+    private fun acceptedLastHour(gid: String): Int {
+        val q = acceptedJoins[GroupIdentity.canonicalGroupId(gid)] ?: return 0
+        val cutoff = clock() - 3_600_000L
+        while (q.isNotEmpty() && q.first() < cutoff) q.removeFirst()
+        return q.size
+    }
+
+    @Synchronized
+    private fun noteAcceptedJoin(gid: String) {
+        acceptedJoins.getOrPut(GroupIdentity.canonicalGroupId(gid)) { ArrayDeque() }.addLast(clock())
+    }
+
+    /** Add [sender] to [current] after a link join (either kind): +1 version, restamped, logged. */
+    private fun admit(current: GroupDefinition, sender: String, viaPublicLink: Boolean): GroupDefinition {
+        val joined = restamped(
+            current,
+            current.members + GroupMember(publicKey = sender, joinedAtUnixMillis = clock(), isAdmin = false),
+        ).let { it.copy(stateVersion = (it.stateVersion ?: 0) + 1) }
+        groups.put(joined)
+        groups.appendEvents(
+            current.groupId,
+            listOf(GroupEvents.Event(clock(), sender, if (viaPublicLink) GroupEvents.Kind.JOINED_VIA_LINK else GroupEvents.Kind.MEMBER_ADDED, sender)),
+            clock(),
+        )
+        return joined
+    }
+
+    /** §3.1/§3.3 a public-link join (`join_request`, no groupId). */
+    private fun joinRequest(update: MinimalGroupUpdate.JoinRequest, sender: String): Result {
+        val d = GroupUpdateAuthorizer.authorizeHandleJoin(
+            sender = sender,
+            requester = update.requesterPublicKey,
+            handle = update.handle,
+            groups = groups.all(),
+            self = selfAddress(),
+            acceptedLastHour = ::acceptedLastHour,
+            isBlocked = isBlocked,
+        )
+        val g = d.group
+        return when (d.verdict) {
+            GroupUpdateAuthorizer.JoinDecision.Verdict.REFUSE ->
+                Result(Outcome.REJECTED_NOT_PERMITTED, g?.groupId, "join_request refused: ${d.reason}")
+            GroupUpdateAuthorizer.JoinDecision.Verdict.ANSWER ->
+                Result(Outcome.SYNC_REQUESTED, g!!.groupId, "join_request from a member", respondTo = g)
+            GroupUpdateAuthorizer.JoinDecision.Verdict.ACCEPT -> {
+                noteAcceptedJoin(g!!.groupId)
+                val joined = admit(g, sender, viaPublicLink = true)
+                Result(Outcome.UPDATED, joined.groupId, "${sender.take(12)}… joined via the public link", respondTo = joined, broadcast = joined)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ minimal updates
@@ -215,6 +289,7 @@ class GroupIngest(
         // Every remaining shape names a group we must already hold. `sync_request` carries
         // no groupId at all and asks about every group — handled separately.
         if (update is MinimalGroupUpdate.SyncRequest) return syncRequest(update.requesterKey, sender)
+        if (update is MinimalGroupUpdate.JoinRequest) return joinRequest(update, sender)
 
         val gid = update.groupId?.let(GroupIdentity::canonicalGroupId)
             ?: return Result(Outcome.REJECTED_MALFORMED, null, "minimal update with no groupId")
@@ -227,22 +302,21 @@ class GroupIngest(
         // the requester must BE the authenticated sender (nobody can join someone else), we must be
         // an admin of the group, and an evicted or blocked key is never re-admitted. Residual
         // risk R1 of the spec still applies: whoever knows the group id can ask.
+        // __GROUP_INFO_SETTINGS_2026_11_20__ GROUP_INFO_SETTINGS_SPEC §3.3: plus dissolved and the
+        // invite token (a reset link revokes every older one), in GroupUpdateAuthorizer.authorizeInviteJoin.
         if (update is MinimalGroupUpdate.MemberSyncRequest && !current.isMember(sender)) {
-            if (!GroupIdentity.sameIdentity(update.requesterPublicKey, sender)) {
-                return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "join request naming someone other than its sender")
+            val d = GroupUpdateAuthorizer.authorizeInviteJoin(
+                sender = sender,
+                requester = update.requesterPublicKey,
+                group = current,
+                presentedToken = update.inviteToken,
+                self = selfAddress(),
+                isBlocked = isBlocked,
+            )
+            if (d.verdict != GroupUpdateAuthorizer.JoinDecision.Verdict.ACCEPT) {
+                return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "join request refused: ${d.reason}")
             }
-            if (!current.isAdmin(selfAddress())) {
-                return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "join request, but we are not an admin of this group")
-            }
-            if (current.isEvicted(sender) || isBlocked(sender)) {
-                return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "join request from an evicted or blocked key")
-            }
-            val joined = restamped(
-                current,
-                // No clock here (this class is pure): same joinedAt fallback as `member_added`.
-                current.members + GroupMember(publicKey = sender, joinedAtUnixMillis = current.lastActivityUnixMillis, isAdmin = false),
-            ).let { it.copy(stateVersion = (it.stateVersion ?: 0) + 1) }
-            groups.put(joined)
+            val joined = admit(current, sender, viaPublicLink = false)
             return Result(Outcome.UPDATED, gid, "${sender.take(12)}… joined by invite", respondTo = joined, broadcast = joined)
         }
 
@@ -256,9 +330,11 @@ class GroupIngest(
             val remaining = current.members.filterNot { GroupIdentity.sameIdentity(it.publicKey, sender) }
             val admins = GroupUpdateAuthorizer.restampAdminSet(current.adminKeys, remaining.map { it.publicKey })
                 .map(GroupIdentity::canonicalIdentity).toSet()
-            groups.put(current.copy(members = remaining.map {
+            val after = current.copy(members = remaining.map {
                 it.copy(isAdmin = GroupIdentity.canonicalIdentity(it.publicKey) in admins)
-            }))
+            })
+            groups.put(after)
+            groups.appendEvents(gid, GroupEvents.diff(current, after, sender, clock()), clock())
             return Result(Outcome.UPDATED, gid, "${sender.take(12)}… left")
         }
 
@@ -276,6 +352,13 @@ class GroupIngest(
                 if (current.isMember(update.memberPublicKey)) {
                     return Result(Outcome.NO_CHANGE, gid, "already a member")
                 }
+                // __GROUP_EVICTED_READD_2026_11_20__ an evicted key comes back only by an admin's hand
+                // (the invite-join path already checked this; the minimal add did not).
+                if (decision.reason != GroupUpdateAuthorizer.REASON_ADMIN &&
+                    current.evictedMemberKeys.any { GroupIdentity.sameIdentity(it, update.memberPublicKey) }
+                ) {
+                    return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "evicted: only an admin re-adds")
+                }
                 val added = GroupMember(
                     publicKey = update.memberPublicKey,
                     joinedAtUnixMillis = current.lastActivityUnixMillis,
@@ -283,13 +366,22 @@ class GroupIngest(
                     // point of restampAdminSet: an added member cannot arrive promoted.
                     isAdmin = false,
                 )
-                groups.put(restamped(current, current.members + added))
+                val after = restamped(current, current.members + added)
+                groups.put(after)
+                groups.appendEvents(gid, GroupEvents.diff(current, after, sender, clock()), clock())
                 Result(Outcome.UPDATED, gid, "member added by ${sender.take(12)}…")
             }
 
             is MinimalGroupUpdate.MemberRemoved -> {
                 if (decision.keepMembership) {
                     return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "membership: ${decision.reason}")
+                }
+                // __GROUP_ADMIN_KICK_2026_11_20__ in an open group a member may remove members,
+                // but not the admin: that turned "anyone may edit" into "anyone may take over".
+                if (decision.reason != GroupUpdateAuthorizer.REASON_ADMIN &&
+                    current.adminKeys.any { GroupIdentity.sameIdentity(it, update.memberPublicKey) }
+                ) {
+                    return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "membership: only an admin removes an admin")
                 }
                 val remaining = current.members.filterNot {
                     GroupIdentity.sameIdentity(it.publicKey, update.memberPublicKey)
@@ -301,7 +393,9 @@ class GroupIngest(
                     groups.delete(gid)
                     return Result(Outcome.LEFT, gid, "removed by ${sender.take(12)}…")
                 }
-                groups.put(restamped(current, remaining))
+                val after = restamped(current, remaining)
+                groups.put(after)
+                groups.appendEvents(gid, GroupEvents.diff(current, after, sender, clock()), clock())
                 Result(Outcome.UPDATED, gid, "member removed by ${sender.take(12)}…")
             }
 
@@ -310,7 +404,9 @@ class GroupIngest(
                     return Result(Outcome.REJECTED_NOT_PERMITTED, gid, "name: ${decision.reason}")
                 }
                 if (current.name == update.name) return Result(Outcome.NO_CHANGE, gid, "same name")
-                groups.put(current.copy(name = update.name))
+                val after = current.copy(name = update.name)
+                groups.put(after)
+                groups.appendEvents(gid, GroupEvents.diff(current, after, sender, clock()), clock())
                 Result(Outcome.UPDATED, gid, "renamed by ${sender.take(12)}…")
             }
 

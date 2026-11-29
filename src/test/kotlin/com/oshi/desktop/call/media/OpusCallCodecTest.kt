@@ -141,10 +141,12 @@ class OpusCallCodecTest {
         assertFalse(session.useOpus)
         assertTrue(session.onFrame(sealed[0]))
         assertTrue("first 0x19 received flips our TX", session.useOpus)
-        assertEquals(1920, session.playback.take(10)!!.size)                           // frame 0 played
+        // __CALL_FLUIDITY_2026_11_21__ queued encoded in the adaptive buffer, not decoded here.
+        assertTrue(session.opusRxActive)
         assertTrue(session.onFrame(sealed[3]))                                         // 1 and 2 lost
-        assertEquals(3, session.playback.size())                                       // 1, 2 recovered + 3
-        repeat(3) { assertEquals(1920, session.playback.take(10)!!.size) }
+        assertEquals("0 + 1, 2 recovered from 3's redundancy + 3", 4 * 20, session.jitter.delayMs())
+        repeat(4) { assertEquals(OpusWire.FRAME_SAMPLES, session.jitter.pull().size) }
+        assertEquals("all four played as real frames, none concealed", 4L, session.jitter.framesPlayed)
     }
 
     @Test fun `capability 0x20 rides in offer slot 5 and accept index 5`() {

@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Dùng tài khoản trên điện thoại của bạn",
+  "desktop.switch.body": "Bạn đã dùng OSHI trên điện thoại? Hãy dùng cùng tài khoản đó tại đây: cùng địa chỉ, cùng danh bạ. Tài khoản hiện tại của máy tính này không bị xóa mà được giữ trong một thư mục sao lưu.",
+  "desktop.switch.action": "Chuyển sang tài khoản trên điện thoại của tôi",
+  "desktop.switch.confirm": "OSHI sẽ đóng. Hãy mở lại, sau đó dán khóa khôi phục từ điện thoại (Cài đặt → Sao lưu khóa → Hiển thị khóa) hoặc chọn ảnh chụp màn hình mã QR của nó. Đóng màn hình đó để giữ tài khoản này.",
+  "desktop.switch.confirm.action": "Đóng OSHI và chuyển"
+}

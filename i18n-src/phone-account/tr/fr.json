@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Utiliser le compte de votre téléphone",
+  "desktop.switch.body": "Vous utilisez déjà OSHI sur votre téléphone ? Utilisez le même compte ici : même adresse, mêmes contacts. Le compte actuel de cet ordinateur n'est pas supprimé, il est conservé dans un dossier de sauvegarde.",
+  "desktop.switch.action": "Passer au compte de mon téléphone",
+  "desktop.switch.confirm": "OSHI va se fermer. Rouvrez-le, puis collez la clé de récupération de votre téléphone (Réglages → Sauvegarde des Clés → Révéler la Clé) ou choisissez une capture d'écran de son code QR. Fermez cet écran pour garder ce compte.",
+  "desktop.switch.confirm.action": "Fermer OSHI et changer"
+}

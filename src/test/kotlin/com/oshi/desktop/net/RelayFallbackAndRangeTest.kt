@@ -79,7 +79,7 @@ class RelayFallbackAndRangeTest {
 
     @Test fun `on a capped network a chunk arrives in signed parts, byte exact`() {
         RangeServer(ByteArray(30_000).also { SecureRandom().nextBytes(it) }).use { s ->
-            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { null }), identity)
+            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { emptyList() }), identity)
             DesktopCover.ShortConnections.onFailure(SocketTimeoutException("read timed out"))   // capped window open
             assertArrayEquals(s.chunk, blobs.downloadChunk("b1", 0))
             val q = s.queries.toList()
@@ -90,7 +90,7 @@ class RelayFallbackAndRangeTest {
 
     @Test fun `a whole-chunk read that stalls is retried in parts at once`() {
         RangeServer(ByteArray(40_000).also { SecureRandom().nextBytes(it) }, cutWholeAfter = 16_384).use { s ->
-            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { null }), identity)
+            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { emptyList() }), identity)
             assertArrayEquals(s.chunk, blobs.downloadChunk("b1", 0))
             assertTrue(DesktopCover.ShortConnections.active())
             assertEquals("", s.queries.first())
@@ -100,7 +100,7 @@ class RelayFallbackAndRangeTest {
 
     @Test fun `a part lost on the way is retried, not the whole chunk`() {
         RangeServer(ByteArray(120_000).also { SecureRandom().nextBytes(it) }, dropEvery = 4).use { s ->
-            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { null }), identity)
+            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { emptyList() }), identity)
             DesktopCover.ShortConnections.onFailure(SocketTimeoutException("read timed out"))
             assertArrayEquals(s.chunk, blobs.downloadChunk("b1", 0))
             assertTrue("10 parts + retries: ${s.queries.size}", s.queries.size in 11..14)
@@ -109,7 +109,7 @@ class RelayFallbackAndRangeTest {
 
     @Test fun `an old server answering 200 to a ranged read is used as the whole chunk`() {
         RangeServer(ByteArray(20_000).also { SecureRandom().nextBytes(it) }, supportsRanges = false).use { s ->
-            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { null }), identity)
+            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { emptyList() }), identity)
             DesktopCover.ShortConnections.onFailure(SocketTimeoutException("read timed out"))
             assertArrayEquals(s.chunk, blobs.downloadChunk("b1", 0))
             assertEquals(1, s.queries.size)
@@ -118,7 +118,7 @@ class RelayFallbackAndRangeTest {
 
     @Test fun `a part whose range does not match the request fails the chunk`() {
         RangeServer(ByteArray(20_000), lie = true).use { s ->
-            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { null }), identity)
+            val blobs = V2BlobClient(V2Http(signer, s.base, ohttp = { null }, cover = { false }, fallback = { emptyList() }), identity)
             DesktopCover.ShortConnections.onFailure(SocketTimeoutException("read timed out"))
             assertNull(blobs.downloadChunk("b1", 0))
         }
@@ -126,14 +126,48 @@ class RelayFallbackAndRangeTest {
 
     // ------------------------------------------------------------------ RelayFallback
 
-    @Test fun `the built-in fallback is the OSHI-operated relay, not the privacy relay default`() {
-        assertEquals("https://foodies.agency/api/v1/batch", RelayFallback.RELAY_URL)
+    @Test fun `the built-in fallbacks are the OSHI-operated relays in order, not the privacy relay default`() {
+        assertEquals(listOf("https://foodies.agency/api/v1/batch", "https://static-84-75-255-200.sslip.io/api/v1/batch"),
+            RelayFallback.RELAY_URLS)
         assertEquals("", OhttpConfig.RELAY_URL)
-        val t = RelayFallback.transport()!!
-        assertEquals("foodies.agency", t.relayUrl.host)
-        assertEquals(1, t.keyConfig.keyId)
-        assertTrue(DesktopOhttp.isEligible(URI("https://oshi-messenger.com/v2/config"), t))
-        assertFalse(DesktopOhttp.isEligible(URI("https://oshi-messenger.com/api/x"), t))
+        val ts = RelayFallback.transports()
+        assertEquals(listOf("foodies.agency", "static-84-75-255-200.sslip.io"), ts.map { it.relayUrl.host })
+        for (t in ts) {
+            assertEquals(1, t.keyConfig.keyId)
+            assertTrue(DesktopOhttp.isEligible(URI("https://oshi-messenger.com/v2/config"), t))
+            assertFalse(DesktopOhttp.isEligible(URI("https://oshi-messenger.com/api/x"), t))
+        }
+    }
+
+    // __RELAY_LIST_CH1_2026_11_19__ ordered relay list: next relay on failure, sticky preference.
+    private fun keysHex() = Ohttp.toHex(byteArrayOf(0, keyConfigBytes.size.toByte()) + keyConfigBytes)
+    private fun deadPort() = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).let { val p = it.localPort; it.close(); p }
+
+    @Test fun `a blocked first relay falls through to the second in the same call, which then stays preferred`() {
+        FakeRelay(skR, pkR).use { relay ->
+            val origin = "http://127.0.0.1:${deadPort()}"
+            val first = RelayFallback.localTransport("http://127.0.0.1:${deadPort()}/api/v1/batch", keysHex(), origin)!!
+            val second = RelayFallback.localTransport(relay.url, keysHex(), origin)!!
+            RelayFallback.overrideAllForTests(listOf(first, second))
+            val http = V2Http(signer, origin, ohttp = { null }, cover = { false })
+            val r = http.get("/v2/messages/abc", query = "after=0")
+            assertEquals("direct refused, first relay refused -> second relay answers that call", 200, r.code)
+            assertEquals(1, relay.hits.get())
+            assertEquals(second, RelayFallback.transport())
+            assertEquals(200, http.get("/v2/keys/x").code)
+            assertEquals(2, relay.hits.get())
+        }
+    }
+
+    @Test fun `every relay unreachable surfaces the failure and lets the next call probe direct`() {
+        val origin = "http://127.0.0.1:${deadPort()}"
+        RelayFallback.overrideAllForTests(listOf(
+            RelayFallback.localTransport("http://127.0.0.1:${deadPort()}/a", keysHex(), origin)!!,
+            RelayFallback.localTransport("http://127.0.0.1:${deadPort()}/b", keysHex(), origin)!!))
+        val http = V2Http(signer, origin, ohttp = { null }, cover = { false })
+        val r = http.get("/v2/keys/x")
+        assertEquals(-1, r.code)
+        assertFalse("connect-phase failure of every relay ends the window", RelayFallback.active())
     }
 
     @Test fun `connect-phase failures activate at once, statuses never`() {
@@ -153,7 +187,7 @@ class RelayFallbackAndRangeTest {
             val dead = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).let { val p = it.localPort; it.close(); p }
             val origin = "http://127.0.0.1:$dead"
             val t = RelayFallback.localTransport(relay.url, Ohttp.toHex(byteArrayOf(0, keyConfigBytes.size.toByte()) + keyConfigBytes), origin)!!
-            val http = V2Http(signer, origin, ohttp = { null }, cover = { false }, fallback = { t })
+            val http = V2Http(signer, origin, ohttp = { null }, cover = { false }, fallback = { listOf(t) })
             val r = http.get("/v2/messages/abc", query = "after=0")
             assertEquals("refused -> same call answered via the relay", 200, r.code)
             assertTrue(r.body.contains("relay"))
@@ -177,7 +211,7 @@ class RelayFallbackAndRangeTest {
                 Thread { while (!ss.isClosed) runCatching { ss.accept().use { s -> s.getInputStream().read(ByteArray(4096)) } } }.apply { isDaemon = true }.start()
                 val origin = "http://127.0.0.1:${ss.localPort}"
                 val t = RelayFallback.localTransport(relay.url, Ohttp.toHex(byteArrayOf(0, keyConfigBytes.size.toByte()) + keyConfigBytes), origin)!!
-                val http = V2Http(signer, origin, ohttp = { null }, cover = { false }, fallback = { t })
+                val http = V2Http(signer, origin, ohttp = { null }, cover = { false }, fallback = { listOf(t) })
                 assertEquals(-1, http.get("/v2/keys/a").code)
                 assertEquals(0, relay.inner.size)
                 assertFalse(RelayFallback.active())
@@ -191,7 +225,7 @@ class RelayFallbackAndRangeTest {
         var asked = 0
         FakeRelay(skR, pkR).use { relay ->
             val user = DesktopOhttpTransport(URI.create(relay.url), Ohttp.parseKeyConfig(keyConfigBytes)!!)
-            val http = V2Http(signer, "https://oshi-messenger.com", ohttp = { user }, cover = { false }, fallback = { asked++; null })
+            val http = V2Http(signer, "https://oshi-messenger.com", ohttp = { user }, cover = { false }, fallback = { asked++; emptyList() })
             assertEquals(200, http.get("/v2/config").code)
             assertEquals(0, asked)
         }
@@ -221,13 +255,13 @@ class RelayFallbackAndRangeTest {
                 }
             }.apply { isDaemon = true }.start()
             val base = "http://127.0.0.1:${ss.localPort}"
-            val direct = V2Http(signer, base, readTimeout = java.time.Duration.ofSeconds(2), ohttp = { null }, cover = { false }, fallback = { null })
+            val direct = V2Http(signer, base, readTimeout = java.time.Duration.ofSeconds(2), ohttp = { null }, cover = { false }, fallback = { emptyList() })
             var t0 = System.currentTimeMillis()
             assertEquals(-1, direct.get("/v2/keys/a").code)
             assertTrue("direct freed in ${System.currentTimeMillis() - t0} ms", System.currentTimeMillis() - t0 < 10_000)
             assertTrue(DesktopCover.ShortConnections.active())
             DesktopCover.ShortConnections.reset()
-            val covered = V2Http(signer, base, readTimeout = java.time.Duration.ofSeconds(2), ohttp = { null }, cover = { true }, fallback = { null })
+            val covered = V2Http(signer, base, readTimeout = java.time.Duration.ofSeconds(2), ohttp = { null }, cover = { true }, fallback = { emptyList() })
             t0 = System.currentTimeMillis()
             assertEquals(-1, covered.get("/v2/keys/a").code)
             assertTrue("cover freed in ${System.currentTimeMillis() - t0} ms", System.currentTimeMillis() - t0 < 30_000)

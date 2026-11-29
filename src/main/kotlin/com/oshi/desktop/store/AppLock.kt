@@ -34,11 +34,19 @@ import javax.crypto.spec.PBEKeySpec
  * ## What it is not
  * A screen lock, not encryption: the messages on disk are protected by the key vault
  * whether or not a passcode is set, exactly as the phones' app lock protects the screen and
- * not the database. Someone who can edit this profile's files can delete `app-lock.json`.
+ * not the database.
+ *
+ * ## Bound to the vault (__APP_LOCK_FILE_DELETE_BYPASS_2026_11_20__)
+ * Until 1.5.1 the passcode lived ONLY in `app-lock.json`, plaintext: deleting that file (or
+ * editing `failures`/`waitUntilMs`) removed the lock, and the PBKDF2 hash of a 4-digit code
+ * could be brute-forced offline from any copy of the profile. Once [bindToVault] runs, the
+ * configuration is a [KeyVault] entry ([VAULT_ACCOUNT]) under the OS-held master key and the
+ * file keeps only a non-secret stub. Deleting or editing the file no longer unlocks anything.
  */
 object AppLock {
 
     const val FILE_NAME = "app-lock.json"
+    const val VAULT_ACCOUNT = "app-lock-v1"
     const val MIN_LENGTH = 4
     const val MAX_LENGTH = 64
     const val FREE_ATTEMPTS = 5
@@ -76,15 +84,34 @@ object AppLock {
         private set
 
     @Volatile private var file: File? = null
+    @Volatile private var vault: KeyVault? = null
     @Volatile var lastActivityMs: Long = System.currentTimeMillis()
 
     fun attach(home: File) {
         val f = File(home, FILE_NAME)
         file = f
+        vault = null
         config = read(f)
         // Locked at launch whenever a passcode is set.
         locked = config.hasPasscode
         lastActivityMs = System.currentTimeMillis()
+    }
+
+    /**
+     * Make the vault the source of truth. Called once the account's vault is open and BEFORE
+     * the main window: a passcode found only in the legacy file is moved into the vault; a
+     * passcode in the vault locks even if the file was deleted or rewritten.
+     */
+    fun bindToVault(v: KeyVault) {
+        val stored = runCatching { v.get(VAULT_ACCOUNT)?.let { parse(String(it, Charsets.UTF_8)) } }.getOrNull()
+        vault = v
+        if (stored != null) {
+            config = stored
+        } else if (config.hasPasscode) {
+            runCatching { v.put(VAULT_ACCOUNT, encode(config, includeSecret = true).toByteArray(Charsets.UTF_8)) }
+        }
+        if (config.hasPasscode) locked = true
+        writeFile(config)
     }
 
     /** Renderer / test seam. */
@@ -118,13 +145,17 @@ object AppLock {
         if (minutes in AUTO_LOCK_CHOICES) save(config.copy(autoLockMinutes = minutes))
     }
 
-    fun lockNow() { if (config.hasPasscode) locked = true }
+    fun lockNow() { if (config.hasPasscode) { val was = locked; locked = true; if (!was) notifyLocked() } }
+
+    /** __STRICT_MODE_2026_11_22__ Called once each time the window goes from unlocked to locked. */
+    @Volatile var onLocked: (() -> Unit)? = null
+    private fun notifyLocked() { runCatching { onLocked?.invoke() } }
 
     fun noteActivity(nowMs: Long = System.currentTimeMillis()) { lastActivityMs = nowMs }
 
     /** Called periodically: lock once [Config.autoLockMinutes] pass without input. */
     fun tick(nowMs: Long = System.currentTimeMillis()) {
-        if (shouldAutoLock(config, locked, lastActivityMs, nowMs)) locked = true
+        if (shouldAutoLock(config, locked, lastActivityMs, nowMs)) { locked = true; notifyLocked() }
     }
 
     fun unlock(code: String, nowMs: Long = System.currentTimeMillis()): Attempt {
@@ -187,7 +218,15 @@ object AppLock {
     // ------------------------------------------------------------------ file
 
     fun read(f: File): Config = try {
-        if (!f.isFile) Config() else JSONObject(f.readText(Charsets.UTF_8)).let {
+        if (!f.isFile) Config() else parse(f.readText(Charsets.UTF_8))
+    } catch (_: Exception) {
+        // An unreadable file must not lock anyone out — and must not silently drop a lock
+        // either. It reads as "no passcode", which is what deleting it would do anyway; once
+        // the vault is bound ([bindToVault]) the vault entry decides instead.
+        Config()
+    }
+
+    fun parse(text: String): Config = JSONObject(text).let {
             Config(
                 saltB64 = it.optString("salt", "").ifEmpty { null },
                 hashB64 = it.optString("hash", "").ifEmpty { null },
@@ -197,32 +236,37 @@ object AppLock {
                 waitUntilMs = it.optLong("waitUntilMs", 0),
             )
         }
-    } catch (_: Exception) {
-        // An unreadable file must not lock anyone out — and must not silently drop a lock
-        // either. It reads as "no passcode", which is what deleting it would do anyway.
-        Config()
-    }
 
     private fun save(c: Config) {
         config = c
-        val f = file ?: return
-        runCatching {
-            AtomicFile.write(
-                f,
-                JSONObject().apply {
-                    put("v", 1)
-                    c.saltB64?.let { put("salt", it) }
-                    c.hashB64?.let { put("hash", it) }
-                    put("kdf", "PBKDF2-HMAC-SHA256")
-                    put("iterations", c.iterations)
-                    put("autoLockMinutes", c.autoLockMinutes)
-                    put("failures", c.failures)
-                    put("waitUntilMs", c.waitUntilMs)
-                }.toString().toByteArray(Charsets.UTF_8),
-            )
+        vault?.let { v ->
+            runCatching { v.put(VAULT_ACCOUNT, encode(c, includeSecret = true).toByteArray(Charsets.UTF_8)) }
         }
+        writeFile(c)
     }
 
+    /** With a vault bound the file carries no salt, hash or counters: nothing to edit or brute-force. */
+    private fun writeFile(c: Config) {
+        val f = file ?: return
+        val secretInFile = vault == null
+        runCatching { AtomicFile.write(f, encode(c, includeSecret = secretInFile).toByteArray(Charsets.UTF_8)) }
+    }
+
+    internal fun encode(c: Config, includeSecret: Boolean): String = JSONObject().apply {
+        put("v", 1)
+        if (includeSecret) {
+            c.saltB64?.let { put("salt", it) }
+            c.hashB64?.let { put("hash", it) }
+            put("kdf", "PBKDF2-HMAC-SHA256")
+            put("iterations", c.iterations)
+            put("failures", c.failures)
+            put("waitUntilMs", c.waitUntilMs)
+        } else {
+            put("inVault", true)
+        }
+        put("autoLockMinutes", c.autoLockMinutes)
+    }.toString()
+
     /** Test seam: write into [f] without the global file. */
-    internal fun attachForTest(f: File?) { file = f; config = f?.let(::read) ?: Config(); locked = config.hasPasscode }
+    internal fun attachForTest(f: File?) { file = f; vault = null; config = f?.let(::read) ?: Config(); locked = config.hasPasscode }
 }

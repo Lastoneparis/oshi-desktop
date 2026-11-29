@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "使用手機上的帳號",
+  "desktop.switch.body": "已經在手機上使用 OSHI？在這裡使用同一個帳號：相同的地址，相同的聯絡人。這台電腦目前的帳號不會被刪除，而是保存在一個備份資料夾中。",
+  "desktop.switch.action": "切換到我手機上的帳號",
+  "desktop.switch.confirm": "OSHI 將會關閉。請重新開啟，然後貼上手機上的復原金鑰（設定 → 備份金鑰 → 顯示金鑰），或選擇其 QR 碼的截圖。關閉該畫面即可保留此帳號。",
+  "desktop.switch.confirm.action": "關閉 OSHI 並切換"
+}

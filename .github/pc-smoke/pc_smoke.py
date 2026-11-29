@@ -151,7 +151,40 @@ def make_m4a(path):
 
 
 # --------------------------------------------------------------------------- screen
+def hide_runner_consoles():
+    """__RUNNER_CONSOLE_2026_11_21__ The windows-latest image of 2026-11-11 shows the runner's own
+    agent console ("C:\\ProgramData\\GitHub\\Host", a Windows Terminal window) ON TOP of
+    everything, so every screenshot was that console: OCR checks failed, or passed vacuously on its
+    text. Minimise terminal/console windows that are not OSHI's before each screenshot."""
+    if not IS_WIN:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        cb_t = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        found = []
+        def cb(hwnd, _):
+            if u.IsWindowVisible(hwnd) and not u.IsIconic(hwnd):
+                cls = ctypes.create_unicode_buffer(256)
+                u.GetClassNameW(hwnd, cls, 256)
+                n = u.GetWindowTextLengthW(hwnd)
+                t = ctypes.create_unicode_buffer(n + 1)
+                u.GetWindowTextW(hwnd, t, n + 1)
+                if cls.value in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass") and not t.value.startswith("OSHI"):
+                    found.append(hwnd)
+            return True
+        u.EnumWindows(cb_t(cb), 0)
+        for h in found:
+            u.ShowWindow(h, 6)  # SW_MINIMIZE
+        if found:
+            time.sleep(0.5)
+    except Exception as e:
+        print(f"   hide_runner_consoles failed: {e}")
+
+
 def shot(name):
+    hide_runner_consoles()
     try:
         from PIL import ImageGrab
         img = ImageGrab.grab(all_screens=True) if IS_WIN else ImageGrab.grab()
@@ -311,8 +344,31 @@ def close_window(win):
 
 
 # --------------------------------------------------------------------------- the window
+def window_affinity(hwnd):
+    """GetWindowDisplayAffinity of an OSHI window (0x11 = WDA_EXCLUDEFROMCAPTURE), or None."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        v = wintypes.DWORD()
+        return v.value if ctypes.windll.user32.GetWindowDisplayAffinity(wintypes.HWND(hwnd), ctypes.byref(v)) else None
+    except Exception:
+        return None
+
+
 class Gui:
-    def __init__(self, exe, home, tag, env_extra=None, args_extra=None, plain=False):
+    def __init__(self, exe, home, tag, env_extra=None, args_extra=None, plain=False, keep_capture_guard=False):
+        # __SCREEN_CAPTURE_GUARD_2026_11_21__ Since 1.6.0 the Windows window is EXCLUDED FROM
+        # SCREEN CAPTURE by default (anti-spyware, Android's FLAG_SECURE rule): every screenshot
+        # this harness takes shows the desktop with no OSHI in it. The profiles driven by OCR
+        # opt out exactly as a user would in Settings (screen-capture.json); one dedicated launch
+        # (keep_capture_guard=True) checks the default really is ON.
+        if IS_WIN and not keep_capture_guard:
+            d = Path(home) if home is not None else default_profile_dir()
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                (d / "screen-capture.json").write_text('{"protect":false}', encoding="utf-8")
+            except Exception as e:
+                print(f"   could not opt {d} out of the capture guard: {e}")
         env = dict(os.environ)
         env.pop("OSHI_PASSPHRASE", None)
         env.update(env_extra or {})
@@ -522,6 +578,16 @@ def count_app_processes():
     return len(r.stdout.split())
 
 
+def concurrent_start_supported():
+    """Built from the branch: always (that IS the test). Published files: 1.6.4 and later."""
+    if os.environ.get("SMOKE_SOURCE", "build") != "published":
+        return True
+    try:
+        return tuple(int(x) for x in os.environ.get("TEST_VERSION", "").split(".")[:3]) >= (1, 6, 4)
+    except ValueError:
+        return True
+
+
 def run_all(gui_exe, console_exe, homes, app):
     # 1 ------------------------------------------------------------------ probe
     try:
@@ -534,7 +600,16 @@ def run_all(gui_exe, console_exe, homes, app):
 
     # 2 ------------------------------------------------------------------ REPL flows, production relay
     alice_home, bob_home = homes / "Alice", homes / "Bob"
+    # __CONCURRENT_KEYRING_PROBE_2026_11_22__ ALICE and BOB start in the SAME instant: two
+    # OSHI processes probing the keyring at once is a real user's case (window + console, two
+    # profiles), and up to 1.6.3 every probe shared ONE keyring item, so ~1 run in 3 one process
+    # cleared the other's before it was read back and ALICE's fresh profile was told "no OS key
+    # store is available". Fixed in the app after 1.6.3; the PUBLISHED 1.6.3 and older still race,
+    # so for them BOB waits until ALICE has opened (her check itself is unchanged).
     alice = Repl(console_exe, alice_home, "Alice PC", tag="alice")
+    if not concurrent_start_supported():
+        print("[info] the version under test predates the concurrent keyring-probe fix: BOB starts after ALICE", flush=True)
+        alice.address()
     bob = Repl(console_exe, bob_home, "Bob PC", passphrase="ci-bob-throwaway", tag="bob")
     a_addr, b_addr = alice.address(), bob.address()
     record("ALICE opens on the real OS key store (no passphrase)", bool(a_addr), alice.text_since(0)[-1500:])
@@ -596,6 +671,16 @@ def run_all(gui_exe, console_exe, homes, app):
     ok, h = alice2.poll_history(b_addr, r"Bonjour depuis le PC", 30)
     record("ALICE's history survives the restart", ok, h[-600:])
     alice2.quit()
+
+    # 2b ----------------------------------------------------------- anti-spyware default (Windows)
+    if IS_WIN:
+        gg = Gui(gui_exe, homes / "Garde", "capture-guard", keep_capture_guard=True)
+        gw = gg.wait_window(90)
+        time.sleep(5)
+        aff = [window_affinity(h) for h, _ in gw]
+        record("Windows: the window is excluded from screen capture by default (WDA_EXCLUDEFROMCAPTURE)",
+               bool(aff) and all(a in (0x11, 0x1) for a in aff), f"affinity={aff} windows={gw}")
+        gg.stop()
 
     # 3 ------------------------------------------------------------------ a fresh WINDOW
     gui_home = homes / "Fenêtre"
@@ -687,6 +772,9 @@ def run_all(gui_exe, console_exe, homes, app):
     record("French window alive", g.alive(), g.log()[-800:])
     g.stop()
 
+    # 4b ----------------------------------------------------------------- in-app update prompt
+    update_prompt_check(gui_exe, homes / "update")
+
     # 5 ------------------------------------------------------------------ voice note through the installed jars
     if have_voice and app is not None:
         voice_note_check(app, voice)
@@ -698,6 +786,62 @@ def run_all(gui_exe, console_exe, homes, app):
         record(f"no uncaught exception in {f.name}", not fatal, "\n".join(fatal[:30]))
         other = [l for l in txt.splitlines() if re.search(r"Exception|Error:|at com\.oshi", l)]
         record(f"no exception text in {f.name}", not other, "\n".join(other[:40]), must=False)
+
+
+def update_prompt_check(gui_exe, home):
+    """__DESKTOP_AUTO_UPDATE_2026_11_21__ The window offers a newer release from a SIGNED manifest.
+
+    Serves the unit tests' fixture (version 9.8.7, signed by a throwaway TEST key, never the
+    release key) on loopback, and points the app at it with the only override the app honours:
+    OSHI_UPDATE_MANIFEST_URL *and* OSHI_UPDATE_PUBKEY together. Nothing is downloaded or installed.
+    """
+    import http.server
+    fx = Path(__file__).resolve().parents[2] / "src" / "test" / "resources" / "update"
+    if not (fx / "desktop-latest.json").is_file():
+        record("update fixture present", False, str(fx), must=False)
+        return
+    files = {"/desktop-latest.json": (fx / "desktop-latest.json").read_bytes(),
+             "/desktop-latest.json.sig": (fx / "desktop-latest.json.sig").read_bytes()}
+    hits = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            b = files.get(self.path)
+            self.send_response(200 if b else 404)
+            self.send_header("Content-Length", str(len(b or b"")))
+            self.end_headers()
+            if b:
+                self.wfile.write(b)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    env = {"OSHI_UPDATE_MANIFEST_URL": f"http://127.0.0.1:{srv.server_address[1]}/desktop-latest.json",
+           "OSHI_UPDATE_PUBKEY": "/HmfjSMmAVT4Y1ufGFB2FRX494xps2fUhgdsxU0qX9A=",
+           "OSHI_UPDATE_FIRST_CHECK_SECONDS": "5"}
+    g = Gui(gui_exe, home, "update", env_extra=env)
+    try:
+        g.wait_window(90); time.sleep(10)
+        if not click_create("update-click-create"):
+            record("update profile created", False, must=False)
+            return
+        deadline = time.time() + 90
+        t = ""
+        while time.time() < deadline:
+            time.sleep(10)
+            t = screen_text("update-prompt")
+            if re.search(r"9\.8\.7", t) and re.search(r"available", t, re.I):
+                break
+        record("the app fetched the manifest AND its signature", "/desktop-latest.json" in hits and "/desktop-latest.json.sig" in hits,
+               ", ".join(hits), must=False)
+        record("the window offers OSHI 9.8.7 (signed test manifest)", re.search(r"9\.8\.7", t) is not None, t[:800], must=False)
+        record("update window alive", g.alive(), g.log()[-800:])
+    finally:
+        g.stop()
+        srv.shutdown()
 
 
 def voice_note_check(app, m4a):

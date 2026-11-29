@@ -100,7 +100,8 @@ fun restoreIdentityWindow(vault: KeyVault): Boolean {
                         } catch (e: IdentityImportException) {
                             error = t("identity.vault.import_error")
                         } catch (_: Exception) {
-                            recoveryKey = ""
+                            // __RECOVERY_KEY_PASTE_TOLERANCE_2026_11_29__ keep what was pasted:
+                            // an emptied box beside "invalid key" left the person nothing to fix.
                             error = t("identity.vault.import_error")
                         }
                     },
@@ -180,7 +181,7 @@ fun firstRunIdentityWindow(vault: KeyVault): FirstRunIdentityChoice {
                             choice = FirstRunIdentityChoice.RESTORED
                             exitApplication()
                         } catch (_: Exception) {
-                            recoveryKey = ""
+                            // __RECOVERY_KEY_PASTE_TOLERANCE_2026_11_29__ keep it, see above.
                             error = t("identity.vault.import_error")
                         }
                     },

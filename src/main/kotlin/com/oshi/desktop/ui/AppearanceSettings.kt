@@ -31,6 +31,8 @@ object AppearanceSettings {
 
     fun setMode(mode: ThemeMode) = update(current.copy(mode = mode))
     fun setOledBlack(on: Boolean) = update(current.copy(oledBlack = on))
+    /** __GLASS_ALL_THEMES__ "Glass effect": once touched, the choice holds in every theme. */
+    fun setGlass(on: Boolean) = update(current.copy(glass = on))
 }
 
 /**

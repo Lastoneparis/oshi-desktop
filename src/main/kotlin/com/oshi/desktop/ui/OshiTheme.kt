@@ -165,10 +165,15 @@ object OshiTheme {
     }
 
     // Theme.swift:36-39 — incoming is the grey surface; outgoing is the gradient above.
-    val bubbleOutgoing = brandFill
-    val bubbleOutgoingText = Color.White
+    // __BUBBLE_MEDIA_2026_11_21__ Outgoing is now a palette token (BubbleColors): a pale OSHI
+    // lavender under near-black text in Light — white on saturated violet was too heavy for
+    // long reading — and a deep violet under white text in the dark looks.
+    val bubbleOutgoing: Color get() = palette.bubbles.outgoing
+    val bubbleOutgoingText: Color get() = palette.bubbles.outgoingText
     val bubbleIncoming: Color get() = palette.bubbleIncoming
     val bubbleIncomingText: Color get() = palette.textPrimary
+    /** The conversation's colours: thread ground, rims, accents, sender hues. */
+    val bubbles: BubbleColors get() = palette.bubbles
 
     // ------------------------------------------------------------------ spacing
     // Theme.swift:43-50, verbatim.
@@ -215,7 +220,7 @@ object OshiTheme {
     // Theme.swift:86-91. Sizes and weights verbatim; family is the platform default —
     // see THE ONE DELIBERATE DEPARTURE above.
 
-    private val family = FontFamily.SansSerif
+    private val family: FontFamily = LinuxFonts.family() ?: FontFamily.SansSerif
 
     val typography = Typography(
         headlineLarge = TextStyle(fontFamily = family, fontSize = 28.sp, fontWeight = FontWeight.Bold),
@@ -308,14 +313,36 @@ object OshiTheme {
         return Brush.linearGradient(listOf(start, end))
     }
 
-    /** The two-letter monogram the capture draws inside that circle. */
+    /**
+     * The two-letter monogram the capture draws inside that circle.
+     *
+     * __DESKTOP_1_6_PARITY__ Same rule as iOS `AvatarIdentity.initials` / Android
+     * `avatarInitials` — two initials from a two-word name, else the name's first two, else
+     * the key's — with three things 1.5.1 got wrong fixed:
+     *  * it split on `-` and `_` as well as spaces, so "Jean-Luc" was "JL" here and "JE" on
+     *    the phones, and a default label like `lora!a1b2` became "L" + junk;
+     *  * it took `first()` CHARS, so a name starting with an emoji drew half a surrogate pair
+     *    (a box), and "(Bob)" or "@alice" drew the punctuation;
+     *  * a contact with no name is labelled with its shortened address ("Auk9VKn2…"); the
+     *    letters now come from the address itself, as on the phones, not from the label.
+     * Only letters and digits count; everything else is skipped, code point by code point.
+     */
     fun monogram(name: String, address: String): String {
-        val source = name.trim().ifEmpty { address }
-        val words = source.split(' ', '-', '_').filter { it.isNotBlank() }
-        return when {
-            words.size >= 2 -> "${words[0].first()}${words[1].first()}".uppercase()
-            source.length >= 2 -> source.take(2).uppercase()
-            else -> source.take(1).uppercase().ifEmpty { "?" }
+        val trimmed = name.trim()
+        val isAddressLabel = trimmed.isEmpty() || trimmed.endsWith("…") && address.startsWith(trimmed.removeSuffix("…"))
+        fun alnum(word: String): List<String> = buildList {
+            var i = 0
+            while (i < word.length) {
+                val cp = word.codePointAt(i)
+                if (Character.isLetterOrDigit(cp)) add(String(Character.toChars(cp)))
+                i += Character.charCount(cp)
+            }
         }
+        if (!isAddressLabel) {
+            val words = trimmed.split(Regex("\\s+")).map(::alnum).filter { it.isNotEmpty() }
+            if (words.size >= 2) return (words[0][0] + words[1][0]).uppercase()
+            if (words.size == 1) return words[0].take(2).joinToString("").uppercase()
+        }
+        return alnum(address).take(2).joinToString("").uppercase().ifEmpty { "?" }
     }
 }

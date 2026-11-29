@@ -14,7 +14,23 @@ import java.io.OutputStream
 import java.time.Duration
 
 /** `POST /v2/blobs` response — iOS `V2.ReserveResult`, Android `V2Reservation`. */
-data class V2Reservation(val blobId: String, val chunkSize: Int, val missing: List<Int>)
+data class V2Reservation(
+    val blobId: String,
+    val chunkSize: Int,
+    val missing: List<Int>,
+    /**
+     * __GROUP_BLOB_2026_11_25__ `recipients: N` echoed by a blob store that stored the
+     * reservation's recipient LIST (ServerPatches/group_blob_2026_11_25). Null = an older server,
+     * which only authorised the single `recipientKey`.
+     */
+    val recipients: Int? = null,
+)
+
+/**
+ * __GROUP_BLOB_2026_11_25__ Result of [V2BlobClient.uploadGroupBlob]. [shared] = every listed
+ * member may fetch [blobId]; false = an older server, [blobId] serves ONLY the first member.
+ */
+data class V2GroupUpload(val blobId: String, val shared: Boolean)
 
 /** `GET /v2/blobs/{id}/status` response — iOS `V2.BlobStatus`, Android `V2BlobStatus`. */
 data class V2BlobStatus(val blobId: String, val missing: List<Int>, val committed: Boolean, val expiresAt: Double)
@@ -58,13 +74,18 @@ class V2BlobClient(
 ) {
     // ---- Routes ---------------------------------------------------------------------
 
-    /** Reserve a blob for one recipient. Returns null on any non-2xx / transport error. */
-    fun reserve(recipientKey: String, totalSize: Int, chunkCount: Int): V2Reservation? {
+    /**
+     * Reserve a blob for one recipient. Returns null on any non-2xx / transport error.
+     * __GROUP_BLOB_2026_11_25__ [recipientKeys] (a group's members) rides alongside; a server
+     * that stored it echoes `recipients`.
+     */
+    fun reserve(recipientKey: String, totalSize: Int, chunkCount: Int, recipientKeys: List<String>? = null): V2Reservation? {
         if (totalSize <= 0 || chunkCount < 1) return null
         if (totalSize > MAX_BLOB_BYTES) return null   // refuse before the round-trip, not after a 413
         val body = JSONObject().apply {
             put("ownerKey", identity.userKey)
             put("recipientKey", recipientKey)
+            if (recipientKeys != null) put("recipientKeys", JSONArray(recipientKeys))
             put("totalSize", totalSize)
             put("chunkCount", chunkCount)
         }.toString().toByteArray(Charsets.UTF_8)
@@ -80,6 +101,7 @@ class V2BlobClient(
                 blobId = o.getString("blobId").takeIf(::isValidBlobId) ?: return null,
                 chunkSize = o.optInt("chunkSize", OSHICryptoV2.DEFAULT_CHUNK_SIZE),
                 missing = o.optJSONArray("missing").toIntList(),
+                recipients = if (o.has("recipients")) o.optInt("recipients", -1).takeIf { it >= 0 } else null,
             )
         } catch (e: Exception) {
             null
@@ -247,7 +269,41 @@ class V2BlobClient(
             ?: return null
         // A resumed reservation with NOTHING missing must not be re-uploaded whole.
         val resumed = resumeBlobId != null && reservation.blobId == resumeBlobId
+        return fill(reservation, resumed, chunks)
+    }
 
+    /**
+     * __GROUP_BLOB_2026_11_25__ ONE reservation + ONE upload for a whole group: [members] go in
+     * `recipientKeys`, `members[0]` also in `recipientKey` (all an older server reads).
+     * [resumeBlobId] = a SHARED reservation an earlier attempt made for these exact bytes.
+     */
+    fun uploadGroupBlob(
+        members: List<String>,
+        chunks: List<ByteArray>,
+        resumeBlobId: String? = null,
+        onReserved: ((String, Boolean) -> Unit)? = null,
+    ): V2GroupUpload? {
+        if (chunks.isEmpty() || members.isEmpty()) return null
+        val totalSize = chunks.sumOf { it.size }
+        val resumed = resumeBlobId?.let { id ->
+            val st = status(id)
+            when {
+                st == null -> null
+                st.committed -> V2Reservation(id, OSHICryptoV2.DEFAULT_CHUNK_SIZE, emptyList(), members.size)
+                st.missing.any { it < 0 || it >= chunks.size } -> null
+                else -> V2Reservation(id, OSHICryptoV2.DEFAULT_CHUNK_SIZE, st.missing, members.size)
+            }
+        }
+        val reservation = resumed
+            ?: reserve(members[0], totalSize, chunks.size, recipientKeys = members)
+                ?.also { onReserved?.invoke(it.blobId, isShared(it)) }
+            ?: return null
+        val blobId = fill(reservation, resumed != null, chunks) ?: return null
+        return V2GroupUpload(blobId, resumed != null || isShared(reservation))
+    }
+
+    /** PUT the reservation's missing chunks, top up from `/status`, commit. */
+    private fun fill(reservation: V2Reservation, resumed: Boolean, chunks: List<ByteArray>): String? {
         fun put(indices: List<Int>): Boolean {
             for (n in indices) {
                 if (n < 0 || n >= chunks.size) return false
@@ -317,8 +373,14 @@ class V2BlobClient(
          * arrives and never reaches the disk; the default writes plaintext (tests).
          */
         openSink: (File) -> java.io.OutputStream = { FileOutputStream(it) },
+        /**
+         * __GROUP_BLOB_2026_11_25__ where fetched ciphertext chunks wait for a resumed attempt
+         * ([V2PartialChunks]); null = no resume (tests, old callers).
+         */
+        partialRoot: File? = null,
     ): Long? {
         if (!isValidBlobId(blobId) || chunkCount < 1 || maxPlaintextBytes < 0) return null
+        val partial = partialRoot?.let { V2PartialChunks(it, blobId) }
         return try {
             // Open this before creating the destination or fetching a chunk. The streaming
             // decryptor opens it again as part of its authenticated reassembly contract.
@@ -333,11 +395,15 @@ class V2BlobClient(
                     manifest = manifest,
                     out = sink,
                     expectedChunkCount = chunkCount,
-                ) { i -> downloadChunk(blobId, i) }
+                ) { i -> partial?.get(i) ?: downloadChunk(blobId, i)?.also { partial?.put(i, it) } }
             }
+            partial?.clear()
             written
         } catch (e: Throwable) {
             out.delete()
+            // A chunk that could not be fetched keeps what is on disk for the next attempt;
+            // a chunk or manifest that does not open must never be fed back in.
+            if (e !is IOException) partial?.clear()
             null
         }
     }
@@ -348,6 +414,9 @@ class V2BlobClient(
 
         /** iOS `V2.maxBlobBytes` / Android `MAX_BLOB_BYTES` = 200 MB + 1 MiB AEAD slack (V2ClientModels.swift:255). */
         const val MAX_BLOB_BYTES = 200 * 1024 * 1024 + 1024 * 1024
+
+        /** __GROUP_BLOB_2026_11_25__ the server stored our recipient list (it echoed `recipients`). */
+        internal fun isShared(r: V2Reservation): Boolean = r.recipients != null && r.recipients > 0
 
         /** Server-issued IDs only: one URL segment, no escape or normalisation syntax. */
         private val BLOB_ID = Regex("[A-Za-z0-9._-]{1,128}")
@@ -415,4 +484,35 @@ private class CappedOutputStream(
 private fun JSONArray?.toIntList(): List<Int> {
     if (this == null) return emptyList()
     return (0 until length()).map { optInt(it) }
+}
+
+/**
+ * __GROUP_BLOB_2026_11_25__ RESUMABLE DOWNLOAD. Ciphertext chunks already fetched for a blob are
+ * kept under `root/<blobId>/<index>` until the whole file opened, so a download cut by a network
+ * loss or a quit restarts at the first chunk it does not have instead of chunk 0 (the relay ack
+ * is held, so the key message comes back). Opaque AEAD ciphertext under the message's file key;
+ * a corrupt chunk fails to open and the directory is dropped.
+ */
+internal class V2PartialChunks(root: File, blobId: String) {
+    val dir = File(root, blobId.filter { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' }.take(128))
+    fun get(i: Int): ByteArray? = File(dir, i.toString()).takeIf { it.isFile && it.length() > 0 }
+        ?.let { runCatching { it.readBytes() }.getOrNull() }
+    fun put(i: Int, b: ByteArray) {
+        runCatching {
+            dir.mkdirs()
+            val tmp = File(dir, "$i.tmp")
+            tmp.writeBytes(b)
+            if (!tmp.renameTo(File(dir, i.toString()))) tmp.delete()
+        }
+    }
+    fun count(): Int = dir.listFiles { f -> !f.name.endsWith(".tmp") }?.size ?: 0
+    fun clear() { runCatching { dir.deleteRecursively() } }
+
+    companion object {
+        /** Partial downloads nobody came back for in 7 days are dropped. */
+        const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+        fun prune(root: File, now: Long = System.currentTimeMillis()) {
+            root.listFiles()?.forEach { if (now - it.lastModified() > MAX_AGE_MS) it.deleteRecursively() }
+        }
+    }
 }

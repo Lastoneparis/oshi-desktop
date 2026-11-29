@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -48,30 +49,28 @@ internal object GifBubble {
     }
 }
 
-/** The inline GIF: same footprint and click-to-open as a photo, but animated. */
+/**
+ * The inline GIF: same footprint and click-to-open as a photo, but animated.
+ * __BUBBLE_MEDIA_2026_11_21__ drawn edge to edge at [w] × [h] (BubbleMediaLayout), cropped.
+ */
 @Composable
-internal fun GifInlineImage(media: MediaPresentation, inkSoft: Color) {
-    val targetPx = with(LocalDensity.current) { Metrics.mediaBubble.roundToPx() }
+internal fun GifInlineImage(media: MediaPresentation, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, inkSoft: Color) {
+    val targetPx = with(LocalDensity.current) { BubbleMediaLayout.decodeWidth.roundToPx() }
     val opener = LocalMediaOpener.current
     val target = remember(media) { MediaViewerTarget.of(media) }
-    Column(Modifier.width(Metrics.mediaBubble), verticalArrangement = Arrangement.spacedBy(OshiTheme.xs)) {
-        AnimatedGifImage(
-            cacheKey = "file:${media.path}",
-            maxPx = targetPx,
-            contentDescription = media.fileName,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .width(Metrics.mediaBubble)
-                .heightIn(max = Metrics.mediaBubble)
-                .clip(OshiTheme.radiusMd)
-                .clickable(enabled = target != null) { target?.let(opener::open) },
-            load = { MediaVault.readAny(File(media.path), MediaPresentation.MAX_INLINE_BYTES) },
-            placeholder = {
-                Box(Modifier.width(Metrics.mediaBubble).height(Metrics.mediaBubble * 0.6f).clip(OshiTheme.radiusMd).background(OshiTheme.surface))
-            },
-        )
-        // A GIF is shown bare, as on the phones; its name stays in the accessibility label
-        // and in the viewer it opens.
-        media.note?.let { Text(it, fontSize = 10.sp, color = inkSoft) }
-    }
+    // A GIF is shown bare, as on the phones; its name stays in the accessibility label
+    // and in the viewer it opens.
+    AnimatedGifImage(
+        cacheKey = "file:${media.path}",
+        maxPx = targetPx,
+        contentDescription = media.fileName,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(w, h)
+            .clickable(enabled = target != null) { target?.let(opener::open) },
+        load = { MediaVault.readAny(File(media.path), MediaPresentation.MAX_INLINE_BYTES) },
+        placeholder = {
+            Box(Modifier.size(w, h).background(inkSoft.copy(alpha = 0.12f)))
+        },
+    )
 }

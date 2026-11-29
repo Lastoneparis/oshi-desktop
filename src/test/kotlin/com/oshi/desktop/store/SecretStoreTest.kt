@@ -221,6 +221,34 @@ class SecretStoreTest {
         assertFalse(LinuxSecretToolStore.writeProbePassed(res(0), res(1), "AAEC"))
     }
 
+    // __CONCURRENT_KEYRING_PROBE_2026_11_22__ two OSHI processes probing at once must not
+    // share (and clear) one keyring item.
+    @Test
+    fun `every keyring probe files its own entry`() {
+        val seen = (1..64).map { LinuxSecretToolStore.probeAccount() }
+        assertEquals("probe accounts collide: $seen", seen.size, seen.toSet().size)
+        assertTrue(seen.all { it.matches(Regex("__probe__\\.[0-9a-f]{16}")) })
+    }
+
+    @Test
+    fun `concurrent probes of the real keyring all succeed`() {
+        // The pc-smoke deb leg's ~1-in-3 flake: ALICE (fresh, OS store) and BOB (passphrase)
+        // start in the same instant and each probes the keyring; with one shared probe item
+        // one of them cleared the other's before it was read back, and a fresh profile was told
+        // "no OS key store is available on this machine". Run on the real libsecret only.
+        assumeTrue("Linux only", !DesktopPaths.isMac && !DesktopPaths.isWindows)
+        requiredStore() ?: return
+        repeat(5) { round ->
+            val stores = (1..6).map { LinuxSecretToolStore(service) }
+            val gate = java.util.concurrent.CountDownLatch(1)
+            val results = java.util.concurrent.ConcurrentLinkedQueue<Boolean>()
+            val threads = stores.map { s -> Thread { gate.await(); results.add(s.isUsable()) }.apply { start() } }
+            gate.countDown()
+            threads.forEach { it.join(120_000) }
+            assertEquals("round $round: a concurrent probe saw no usable keyring: $results", List(stores.size) { true }, results.toList())
+        }
+    }
+
     @Test
     fun `Windows DPAPI prefers SystemRoot PowerShell over PATH`() {
         val root = "/windows"
@@ -260,5 +288,30 @@ class SecretStoreTest {
             env = mapOf("OSHI_SECRET_IN" to "top-secret"),
         )
         assertTrue(r.stdout == "top-secret")
+    }
+
+    /**
+     * __LINUX_KEYRING_LOOKUP_2026_11_21__ only "exit 1, nothing on stderr" is "not found". A
+     * dismissed unlock prompt, a dead Secret Service or a slow typist used to read as a MISSING
+     * master key, which KeyVault answers with "restore the entry or lose the address".
+     */
+    @Test
+    fun `secret-tool lookup separates not-found from could-not-ask`() {
+        val id = "libsecret (secret-tool)"
+        org.junit.Assert.assertArrayEquals(byteArrayOf(0, 1, 2), LinuxSecretToolStore.lookupResult(res(0, out = "AAEC\n"), id))
+        org.junit.Assert.assertNull(LinuxSecretToolStore.lookupResult(res(1), id))
+        for (bad in listOf(
+            res(1, err = "secret-tool: Cannot get secret of a locked object"),
+            res(1, err = "secret-tool: Error calling StartServiceByName for org.freedesktop.secrets"),
+            res(-1, timedOut = true),
+            res(-1, err = "IOException: Cannot run program"),
+        )) {
+            try {
+                LinuxSecretToolStore.lookupResult(bad, id)
+                org.junit.Assert.fail("must throw for $bad")
+            } catch (e: SecretStoreException) {
+                assertTrue(e.message!!.isNotBlank())
+            }
+        }
     }
 }

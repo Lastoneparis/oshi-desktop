@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "휴대폰의 계정 사용",
+  "desktop.switch.body": "이미 휴대폰에서 OSHI를 사용하고 있나요? 여기서도 같은 계정을 사용하세요. 주소도 연락처도 같습니다. 이 컴퓨터의 현재 계정은 삭제되지 않고 백업 폴더에 보관됩니다.",
+  "desktop.switch.action": "내 휴대폰 계정으로 전환",
+  "desktop.switch.confirm": "OSHI가 종료됩니다. 다시 연 다음 휴대폰의 복구 키(설정 → 키 백업 → 키 보기)를 붙여 넣거나 QR 코드 스크린샷을 선택하세요. 이 계정을 유지하려면 그 화면을 닫으세요.",
+  "desktop.switch.confirm.action": "OSHI 종료 후 전환"
+}

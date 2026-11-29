@@ -27,6 +27,11 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -64,6 +69,7 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.skia.Image as SkiaImage
 
 /**
@@ -149,7 +155,8 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             val prefs = notificationPrefs.load()
             if (prefs.enabled) notifier.notifyIncomingMessage(sender, preview, sound = prefs.sound)
         },
-        notificationPreviewEnabled = { notificationPrefs.load().preview },
+        // __STRICT_MODE_2026_11_22__ strict mode: "New message", never the sender or the text.
+        notificationPreviewEnabled = { com.oshi.desktop.store.StrictMode.notificationPreview(notificationPrefs.load().preview) },
         windowVisible = windowShowing::get,
     )
     model.attach()
@@ -252,12 +259,20 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                 onQuit = quit,
             ) || LoginItem.os() == LoginItem.Os.MAC
             if (!keepsRunning) windowVisible = true
+            // __LINUX_NOTIFICATION_CLICK_2026_11_21__ clicking a Linux notification opens its chat.
+            LinuxDesktopNotification.onClick = {
+                javax.swing.SwingUtilities.invokeLater {
+                    model.lastNotifiedConversationId?.let { id -> model.go(Destination.MESSAGES); model.select(id) }
+                    com.oshi.desktop.store.InstanceActivation.request(null)
+                }
+            }
             // __SECOND_LAUNCH_DID_NOTHING_2026_11_19__ Start menu / shortcut while hidden in the tray.
             // __OSHI_LINKS_ON_PC_2026_11_20__ …and an oshi:// link clicked in a browser or mail
             // client, routed here by the second launch Windows/Linux start for it.
             com.oshi.desktop.store.InstanceActivation.onActivate { link ->
                 windowVisible = true; activations++
-                if (link != null) model.startConversation(link)
+                // __DEEP_LINK_DRIVE_BY_2026_11_20__ confirmed first (ExternalLinkPrompt).
+                if (link != null) com.oshi.desktop.pairing.ExternalLinkGate.offer(link)
             }
             // macOS: clicking the Dock icon of a hidden OSHI brings the window back.
             runCatching {
@@ -281,9 +296,16 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                     val uri = event.uri?.toString().orEmpty()
                     if (uri.isNotBlank()) {
                         windowVisible = true
-                        model.startConversation(uri)
+                        com.oshi.desktop.pairing.ExternalLinkGate.offer(uri)
                     }
                 }
+            }
+            // __DESKTOP_AUTO_UPDATE_2026_11_21__ first check 30 s after start, then every 12 h.
+            // Inert on macOS (Mac App Store). "Update now" quits for real, not to the tray.
+            com.oshi.desktop.update.DesktopUpdates.controller.let { u ->
+                u.onQuit = quit
+                u.openUrl = { url -> openInBrowser(url) }
+                u.start(com.oshi.desktop.update.DesktopUpdates.firstDelayMs())
             }
             model.refresh()
             // Match iOS's ChatsTabView launch task: warm the sealed mailbox before the
@@ -292,21 +314,25 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             mail.refresh()
             onDispose {
                 com.oshi.desktop.store.InstanceActivation.onActivate(null)
+                com.oshi.desktop.update.DesktopUpdates.controller.let { it.stop(); it.onQuit = null }
                 model.onChange = {}
                 ai.onChange = {}
                 places.onChange = {}
                 stopObservingMail()
                 notifier.close()
+                LinuxDesktopNotification.close()
                 model.close()
             }
         }
 
-        // Desktop has no APNs/FCM mail wake. Once the initial account + inbox snapshot
-        // proves this identity owns a mailbox, poll it while the process is alive so the
-        // menu's unread count can change without opening Mail. A no-mailbox identity is
-        // never retried in a loop: only this client can claim that address.
-        LaunchedEffect(mail, mailState.hasMailbox, mailState.loading) {
-            if (!mailState.hasMailbox || mailState.loading) return@LaunchedEffect
+        // Desktop has no APNs/FCM mail wake. Once the initial account + inbox attempt has
+        // answered, poll it while the process is alive so the menu's unread count can change
+        // without opening Mail. A no-mailbox identity (404) is never retried in a loop: only
+        // this client can claim that address. __MAIL_UNREAD_REFRESH_2026_11_22__ A FAILED
+        // first attempt (offline at launch) keeps polling — it used to stop here for good.
+        val mailShouldPoll = com.oshi.desktop.ui.state.MailModel.shouldPoll(mailState)
+        LaunchedEffect(mail, mailShouldPoll) {
+            if (!mailShouldPoll) return@LaunchedEffect
             while (true) {
                 delay(MAIL_POLL_INTERVAL_MS)
                 mail.refresh()
@@ -316,7 +342,9 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
         Window(
             onCloseRequest = { if (keepsRunning) windowVisible = false else quit() },
             visible = windowVisible,
-            title = "${t("identity.app_name")} — ${client.displayName}",
+            // __WINDOW_TITLE_LEAK_2026_11_20__ just the app name: monitoring tools and keyloggers
+            // record window titles, and "OSHI — <your name>" put the account's name in their log.
+            title = t("identity.app_name"),
             // The shipped app icon, off the CLASSPATH — so the packaged .exe shows OSHI in
             // the Windows taskbar and in alt-tab rather than the JVM's default coffee cup.
             // This is the RUNNING window's icon and is a separate thing from jpackage's
@@ -325,7 +353,33 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             // up branded in the Start menu and generic once it is open.
             icon = oshiWindowIcon(),
             state = rememberWindowState(size = ScreenFit.fitToScreen(androidx.compose.ui.unit.DpSize(1180.dp, 780.dp))),
+            // __DESKTOP_1_6_PARITY__ Alt+↑ / Alt+↓ move through the conversation list, in the
+            // order it is drawn (pinned first), from anywhere in the window — the chord Slack,
+            // Telegram Desktop and Signal Desktop use. Never consumed while nothing is listed.
+            onPreviewKeyEvent = { e ->
+                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || !e.isAltPressed || e.isCtrlPressed || e.isMetaPressed) false
+                else {
+                    val step = when (e.key) { Key.DirectionUp -> -1; Key.DirectionDown -> 1; else -> 0 }
+                    val ids = state.conversations.map { it.id }
+                    if (step == 0 || ids.isEmpty() || state.destination != Destination.MESSAGES) false
+                    else {
+                        val at = ids.indexOf(state.selectedId)
+                        val next = if (at < 0) (if (step > 0) 0 else ids.lastIndex) else (at + step).coerceIn(0, ids.lastIndex)
+                        model.select(ids[next])
+                        true
+                    }
+                }
+            },
         ) {
+            // __DESKTOP_1_6_PARITY__ Below this the list and the thread no longer both fit:
+            // the filter chips wrap, the header's buttons collide. 1.5.1 let the window shrink
+            // to a sliver. AWT units are already scaled for HiDPI, so this is in "points".
+            DisposableEffect(window) {
+                window.minimumSize = java.awt.Dimension(760, 520)
+                onDispose { }
+            }
+            MacTitleBarAppearance(window)
+            LinuxTitleBarAppearance(window)
             DisposableEffect(window) {
                 DialogOwner.current = window
                 onDispose { if (DialogOwner.current === window) DialogOwner.current = null }
@@ -371,7 +425,6 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                         model.go(Destination.MORE)
                     })
                     Item(t("desktop.nav.account"), onClick = { model.show(Pane.ACCOUNT) })
-                    Item(t("desktop.nav.limits"), onClick = { model.show(Pane.LIMITS) })
                     // __DESKTOP_HELP_2027__ / __DESKTOP_APP_LOCK_2027__
                     Item(t("settings.help.title"), onClick = {
                         com.oshi.desktop.ui.components.SettingsNavigation.section = com.oshi.desktop.ui.components.SettingsSection.HELP
@@ -384,6 +437,8 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                     Item(t("desktop.menu.quit"), shortcut = quitShortcut(), onClick = quit)
                 }
                 Menu(t("desktop.menu.conversation")) {
+                    // __DESKTOP_1_6_PARITY__ Cmd/Ctrl+N: a new chat, as in every messenger.
+                    Item(t("chats.merged.new_chat") + "…", shortcut = menuShortcut(Key.N), onClick = { model.go(Destination.NEW) })
                     Item(t("desktop.menu.refreshFromDisk"), shortcut = menuShortcut(Key.R), onClick = { model.refresh() })
                     Item(t("desktop.menu.closeConversation"), onClick = { model.select(null) })
                 }
@@ -427,6 +482,10 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             }
             // Row 1.2-b: real-window frame times, off unless OSHI_FRAME_BENCH=1.
             FrameSampler.Install()
+            // __WALLPAPER_BLUR_2026_11_21__ the chat bars' backdrop blur: solid on a software
+            // renderer, and turned off for the session if the window cannot keep 30 fps with it.
+            LaunchedEffect(Unit) { com.oshi.desktop.ui.components.BackdropBlur.noteRenderer(window.renderApi) }
+            com.oshi.desktop.ui.components.BackdropBlur.Govern()
             // __DESKTOP_APP_LOCK_2027__ any key or mouse input in this process counts as use;
             // the clock below locks the window once the chosen time passes without any.
             DisposableEffect(Unit) {
@@ -454,14 +513,66 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                 // list or a context menu left open would float over the lock screen. Everything
                 // composed inside this provider hides its popups while locked (Glass.kt); the call
                 // overlay below is outside it on purpose.
+                // __DESKTOP_BOT_COMMANDS_2026_11_24__ the `/` commands of the bots serving a
+                // conversation, and the jump from a bot channel's menu into its group.
+                val botsVersion = com.oshi.desktop.ui.components.OwnedBotsUi.version
+                val botCommands = remember(client, botsVersion) { botCommandsLookup(client) }
+                // __BOTS_PHASE1_2026_11_24__ bot profile sheet, bot posts (badge + buttons), bot links.
+                val botHost = remember(client) { botUiHost(client) { copyToClipboard(it) } }
+                val botPostOf = remember(client) { { id: String -> runCatching { client.botPosts.get(id) }.getOrNull() } }
+                val botScope = androidx.compose.runtime.rememberCoroutineScope()
+                val botTap = remember(client) {
+                    { post: com.oshi.desktop.bot.BotPostExtra, b: com.oshi.desktop.bot.InlineKeyboard.Button, done: (String?) -> Unit ->
+                        when (b) {
+                            is com.oshi.desktop.bot.InlineKeyboard.Button.Url -> { openUrlOrBot(b.url); done(null) }
+                            is com.oshi.desktop.bot.InlineKeyboard.Button.WebApp -> { openUrlOrBot(b.url); done(null) }
+                            is com.oshi.desktop.bot.InlineKeyboard.Button.Callback -> botScope.launch {
+                                val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { client.tapBotButton(post, b.data) }
+                                done(botDispatchProblem(r))
+                                // The bot's edit and its answer come back through the bot queue: look soon.
+                                if (r is com.oshi.desktop.bot.BotPlatform.Dispatch.Sent) repeat(5) {
+                                    kotlinx.coroutines.delay(1_500)
+                                    if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { client.pollBots() } > 0) model.refresh()
+                                }
+                            }
+                        }
+                        Unit
+                    }
+                }
+                DisposableEffect(client) {
+                    client.onBotCallbackAnswer = { text, _ -> javax.swing.SwingUtilities.invokeLater { com.oshi.desktop.ui.components.BotToast.show(text) } }
+                    onDispose { client.onBotCallbackAnswer = { _, _ -> } }
+                }
+                // A group's remote bots' `/` commands, refreshed when the group is opened (S2).
+                LaunchedEffect(state.selectedId) {
+                    val gid = state.selectedId?.removePrefix(ChatShellModel.BOT_PREFIX) ?: return@LaunchedEffect
+                    if (runCatching { client.groupBots.forGroup(gid).any { !it.owned } }.getOrDefault(false)) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { client.refreshGroupBotCommands(gid) } }
+                        com.oshi.desktop.ui.components.OwnedBotsUi.version++
+                    }
+                }
+                // Bot posts reach the desktop through the bot queue; nothing else drained it in the window.
+                LaunchedEffect(client) {
+                    while (true) {
+                        val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { client.pollBots() }.getOrDefault(0) }
+                        if (n > 0) model.refresh()
+                        kotlinx.coroutines.delay(30_000)
+                    }
+                }
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.oshi.desktop.ui.components.LocalHiddenByLock provides com.oshi.desktop.store.AppLock.locked,
+                    com.oshi.desktop.ui.components.LocalBotCommands provides botCommands,
+                    com.oshi.desktop.ui.components.LocalBotUiHost provides botHost,
+                    com.oshi.desktop.ui.components.LocalOpenBotLink provides { link: com.oshi.desktop.bot.BotLink -> com.oshi.desktop.ui.components.BotSheet.open(link) },
+                    com.oshi.desktop.ui.components.LocalBotPostOf provides botPostOf,
+                    com.oshi.desktop.ui.components.LocalBotButtonTap provides botTap,
                 ) {
                 Surface(Modifier.fillMaxSize(), color = OshiTheme.background) {
                     Shell(
                         state = state,
                         model = model,
                         client = client,
+                        onQuit = quit,
                         wallpapers = wallpapers,
                         ai = ai,
                         aiState = aiState,
@@ -479,6 +590,19 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                     )
                 }
                 com.oshi.desktop.ui.components.PhotoDisguiseOverlays(disguise)
+                com.oshi.desktop.ui.components.ExternalLinkPrompt(onAccept = { routeLinkOrStart(model, it) })
+                com.oshi.desktop.ui.components.BotProfileSheetHost()
+                com.oshi.desktop.ui.components.BotToast.Host(Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+                // __STRICT_MODE_2026_11_22__ remote-control / screen-sharing / AI-agent software running.
+                com.oshi.desktop.ui.components.StrictModeBanner(
+                    Modifier.align(androidx.compose.ui.Alignment.TopCenter).padding(top = 56.dp, start = 16.dp, end = 16.dp),
+                )
+                // __DESKTOP_AUTO_UPDATE_2026_11_21__ "OSHI X.Y.Z is available" (Windows/Linux).
+                com.oshi.desktop.ui.components.UpdatePrompt(com.oshi.desktop.update.DesktopUpdates.controller, onCopy = { copyToClipboard(it) })
+                // __GROUP_INFO_SETTINGS_2026_11_20__ a public group link (clicked or pasted): its confirmation.
+                state.publicJoin?.let { pj ->
+                    com.oshi.desktop.ui.components.PublicJoinDialog(pj, onJoin = model::confirmPublicJoin, onDismiss = model::dismissPublicJoin)
+                }
                 }
                 // __DESKTOP_APP_LOCK_2027__ over everything but a call: a ringing call is
                 // answered from the lock screen, as on a locked phone.
@@ -551,6 +675,7 @@ private fun Shell(
     onPickFile: () -> File?,
     onCall: ((String, Boolean) -> Unit)? = null,
     disguise: com.oshi.desktop.ui.components.PhotoDisguiseHost? = null,
+    onQuit: () -> Unit = {},
 ) {
     // See DRAFTS above. Keyed by conversation so a switch does not lose what was typed.
     val drafts: SnapshotStateMap<String, String> = remember { mutableStateMapOf() }
@@ -597,7 +722,7 @@ private fun Shell(
         when (state.destination) {
             Destination.NEW -> NewPane(
                 state = state,
-                onStartConversation = { model.startConversation(it) },
+                onStartConversation = { routeLinkOrStart(model, it) },
                 onCopy = { copyToClipboard(it) },
                 onPickQrImage = onPickFile,
             )
@@ -675,9 +800,24 @@ private fun Shell(
                     deleteAccount = { DeleteAccountPage(client) },
                     recoveryKey = { runCatching { com.oshi.desktop.store.IdentityStore.exportRecoveryKey(client.identity) }.getOrNull() },
                     version = appVersionLabel(),
+                    updates = { com.oshi.desktop.ui.components.UpdatesSettingsCard(com.oshi.desktop.update.DesktopUpdates.controller) },
+                    bots = { OwnedBotsSettings(client) },
+                    // __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ only for an account made HERE: a
+                    // restored one already is the phone's account.
+                    switchToPhoneAccount = if (com.oshi.desktop.store.IdentityStore.origin(client.vault) !=
+                        com.oshi.desktop.store.IdentityStore.Origin.IMPORTED
+                    ) {
+                        { com.oshi.desktop.store.AccountSwitch.request(client.home); onQuit() }
+                    } else null,
                 ),
             )
-            Destination.MESSAGES -> MessagesDestination(
+            Destination.MESSAGES -> androidx.compose.runtime.CompositionLocalProvider(
+                // __DESKTOP_BOT_COMMANDS_2026_11_24__ a bot channel's menu → its group, `/cmd ` typed.
+                com.oshi.desktop.ui.components.LocalOpenBotCommand provides { groupId, command ->
+                    drafts[groupId] = "$command "
+                    model.select(groupId)
+                },
+            ) { MessagesDestination(
                 state = state,
                 model = model,
                 client = client,
@@ -693,7 +833,7 @@ private fun Shell(
                 onPickFile = onPickFile,
                 onCall = onCall,
                 disguise = disguise,
-            )
+            ) }
         }
     }
 }
@@ -867,6 +1007,10 @@ private fun MessagesDestination(
                         // shows the default chosen in Settings › Appearance.
                         val shownWallpaper = wallpaper.takeIf { it != com.oshi.desktop.ui.components.WallpaperId.NONE }
                             ?: DisplaySettings.defaultWallpaper
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.oshi.desktop.ui.components.LocalGroupDeliveryRetry provides { id -> model.retryGroupDelivery(id) },
+                            com.oshi.desktop.ui.components.LocalMeshCoreRetryAction provides { id -> model.retryMeshCore(id) },
+                        ) {
                         ThreadPane(
                             thread = thread,
                             notice = state.notice,
@@ -884,8 +1028,18 @@ private fun MessagesDestination(
                             onSend = {
                                 // The ONLY place the model hears about the draft.
                                 model.typingChanged(thread.conversationId, false)
-                                model.draft(drafts[thread.conversationId].orEmpty())
+                                val sentText = drafts[thread.conversationId].orEmpty()
+                                model.draft(sentText)
                                 model.send()
+                                // __BOTS_PHASE1_2026_11_24__ contract §3: a `/cmd` line sent in a group also
+                                // goes to the group's bots that offer it (only that line, never the thread).
+                                if (thread.kind == com.oshi.desktop.ui.state.ConversationKind.GROUP &&
+                                    com.oshi.desktop.bot.GroupCommandRouter.parse(sentText) != null
+                                ) {
+                                    val gid = thread.conversationId
+                                    Thread({ runCatching { client.dispatchGroupCommand(gid, sentText, java.util.UUID.randomUUID().toString()) } }, "oshi-bot-dispatch")
+                                        .apply { isDaemon = true }.start()
+                                }
                             },
                             onAttach = { onPickFile()?.let { model.attach(it) } },
                             onVoiceNote = { model.attach(it.file, it.mediaType, discardAfterSend = true, viewOnce = it.viewOnce) },
@@ -927,6 +1081,33 @@ private fun MessagesDestination(
                             onRemoveGroupPicture = { model.removeGroupPicture(thread.conversationId) },
                             onSetGroupMuted = { model.setGroupMuted(thread.conversationId, it) },
                             onSetGroupDescription = { model.setGroupDescription(thread.conversationId, it) },
+                            // __GROUP_INFO_SETTINGS_2026_11_20__ GROUP_INFO_SETTINGS_SPEC §5.
+                            groupSettingsActions = com.oshi.desktop.ui.components.GroupSettingsActions(
+                                onSetType = { model.setGroupType(thread.conversationId, it) },
+                                onSetPublic = { h, p -> model.setGroupPublic(thread.conversationId, h, p) },
+                                onSetPrivate = { model.setGroupPrivate(thread.conversationId) },
+                                onResetLink = { model.resetGroupInviteLink(thread.conversationId) },
+                                onSetPostPolicy = { model.setGroupPostPolicy(thread.conversationId, it) },
+                                onSetReactions = { m, l -> model.setGroupReactions(thread.conversationId, m, l) },
+                                onSetWelcome = { model.setGroupWelcome(thread.conversationId, it) },
+                                onSetAdminDMs = { model.setGroupAdminDMs(thread.conversationId, it) },
+                                onSetComments = { model.setGroupComments(thread.conversationId, it) },
+                                onUnban = { model.unbanGroupMember(thread.conversationId, it) },
+                                onMessageAdmin = model::replyPrivatelyToMember,
+                                onDissolve = { model.dissolveGroup(thread.conversationId) },
+                                onDeleteForMe = { model.deleteGroupForMe(thread.conversationId) },
+                                onLinkEditorClosed = model::clearGroupLinkResult,
+                                onCopy = { copyToClipboard(it) },
+                            ),
+                            // __GROUP_COMMENTS_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2.12.6.
+                            commentActions = com.oshi.desktop.ui.components.CommentActions(
+                                onOpen = model::openComments,
+                                onClose = model::closeComments,
+                                onDraft = model::setCommentDraft,
+                                onSend = model::sendComment,
+                                onReply = model::beginCommentReply,
+                                onCancelReply = model::cancelCommentReply,
+                            ),
                             onSetGroupBlocked = { model.setGroupBlocked(thread.conversationId, it) },
                             onDeleteGroup = { model.deleteGroup(thread.conversationId) },
                             onPin = model::pinMessage,
@@ -935,6 +1116,8 @@ private fun MessagesDestination(
                             onReplyPrivately = model::beginPrivateReply,   // __REPLY_PRIVATELY_DESKTOP_2027__
                             onVote = model::votePoll,   // __DESKTOP_POLLS_2026_10_29__
                             onCreatePoll = { q, opts, multi, anon, closes -> model.createPoll(q, opts, multi, anon, closes) },
+                            onSendLocation = { la, lo, label -> model.sendLocationPing(la, lo, label) },
+                            onAliveCheckIn = { k, iv -> model.sendAliveCheckIn(k, iv) },
                             // __DESKTOP_CONTACT_CARD_COMPOSER_2026_10_29__
                             onSendContact = model::sendContactCard,
                             contacts = state.contacts,
@@ -966,6 +1149,7 @@ private fun MessagesDestination(
                                     ?.let { model.exportConversation(thread.conversationId, it) }
                             },
                         )
+                        }
                     }
                 }
             }
@@ -1025,7 +1209,25 @@ private fun rememberViewOnceFacts(client: OshiClient, conversationId: String, co
  */
 private fun copyToClipboard(text: String) {
     runCatching {
-        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+        // __CLIPBOARD_HISTORY_LEAK_2026_11_20__ excluded from Windows history/cloud, cleared after 60 s.
+        SensitiveClipboard.copy(text)
+    }
+}
+
+/**
+ * __MAC_TITLE_BAR_FOLLOWS_THEME_2026_11_21__ The macOS title bar (traffic lights, title) drawn in
+ * the app's theme, not the system's. Seen in the running app: Dark / Extra dark chosen in
+ * Settings on a Mac in light mode left a white system title bar over a black window. See
+ * [MacAppearance]. No-op elsewhere (Windows/Linux decorations are the window manager's).
+ */
+@Composable
+internal fun MacTitleBarAppearance(@Suppress("UNUSED_PARAMETER") window: java.awt.Window) {
+    if (!com.oshi.desktop.store.DesktopPaths.isMac) return
+    val mode = OshiTheme.appearance.mode
+    val dark = OshiTheme.palette.isDark
+    LaunchedEffect(mode, dark) {
+        // "System": no override, the bar follows macOS as before.
+        MacAppearance.apply(if (mode == ThemeMode.SYSTEM) null else dark)
     }
 }
 
@@ -1166,11 +1368,166 @@ internal fun appVersionLabel(): String =
 
 /** Opens [url] in the person's browser; silently does nothing where the OS offers no browser. */
 internal fun openInBrowser(url: String) {
-    Thread({
-        runCatching {
-            if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE)) {
-                java.awt.Desktop.getDesktop().browse(java.net.URI(url))
-            }
-        }
-    }, "oshi-open-url").apply { isDaemon = true }.start()
+    Thread({ browseUrl(url) }, "oshi-open-url").apply { isDaemon = true }.start()
 }
+
+/**
+ * __LINUX_BROWSE_FALLBACK_2026_11_21__ `java.awt.Desktop` on Linux works only through GTK, which
+ * the JDK loads at run time and the package cannot declare: on a desktop without GTK 3 (some KDE,
+ * LXQt and tiling-WM installs) `isDesktopSupported()` is false, or `browse` throws, and every link,
+ * the "download page" button and the help links did NOTHING. Linux then falls back to `xdg-open`
+ * (http/https only, the URL as one argument, never through a shell). Returns whether something
+ * was launched. Blocking: call it off the UI thread.
+ */
+internal fun browseUrl(
+    url: String,
+    linux: Boolean = com.oshi.desktop.store.DesktopPaths.isLinux,
+    awt: (java.net.URI) -> Boolean = { uri ->
+        java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE) &&
+            runCatching { java.awt.Desktop.getDesktop().browse(uri); true }.getOrDefault(false)
+    },
+    spawn: (List<String>) -> Boolean = { cmd -> runCatching { ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start(); true }.getOrDefault(false) },
+): Boolean {
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+    if (runCatching { awt(uri) }.getOrDefault(false)) return true
+    if (!linux || uri.scheme?.lowercase() !in setOf("http", "https")) return false
+    val xdgOpen = com.oshi.desktop.store.ExecutableLookup.which("xdg-open") ?: return false
+    return spawn(listOf(xdgOpen, uri.toASCIIString()))
+}
+
+
+/**
+ * __DESKTOP_BOT_COMMANDS_2026_11_24__ conversation id → the `/` commands of the bots serving it:
+ * a group id, or a bot channel `bot!<groupId>` (same group). The account's own bots come from
+ * the sealed store; other people's from [OshiClient.groupBotCommands] (endpoint missing).
+ */
+private fun botCommandsLookup(client: OshiClient): (String) -> List<com.oshi.desktop.msg.SlashCommands.Command> {
+    val owned = runCatching { client.ownedBots.all() }.getOrDefault(emptyList())
+    if (owned.isEmpty() && runCatching { client.groupBots.all() }.getOrDefault(emptyList()).isEmpty()) return { emptyList() }
+    val cache = java.util.concurrent.ConcurrentHashMap<String, List<com.oshi.desktop.msg.SlashCommands.Command>>()
+    return { conversationId ->
+        val groupId = conversationId.removePrefix(ChatShellModel.BOT_PREFIX)
+        cache.getOrPut(groupId) {
+            val mine = owned.filter { b -> b.assignedGroups.any { it.equals(groupId, ignoreCase = true) } }
+                .flatMap { b -> b.commands.map { b to it } }
+            val remote = runCatching { client.groupBotCommands.commandsFor(groupId) }.getOrDefault(emptyList())
+            com.oshi.desktop.msg.SlashCommands.forBots(mine, remote)
+        }
+    }
+}
+
+/**
+ * __BOTS_PHASE1_2026_11_24__ A bot link (oshi:// or https, clicked outside or pasted) opens the
+ * bot's profile sheet; anything else takes the existing path (contacts, invites, public groups).
+ */
+internal fun routeLinkOrStart(model: ChatShellModel, raw: String) {
+    val bot = com.oshi.desktop.bot.BotLink.parse(raw)
+    if (bot != null) { model.go(Destination.MESSAGES); com.oshi.desktop.ui.components.BotSheet.open(bot) } else model.startConversation(raw)
+}
+
+/** A bot button's URL: a bot link opens its sheet, https opens the browser. */
+private fun openUrlOrBot(url: String) {
+    val bot = com.oshi.desktop.bot.BotLink.parse(url)
+    if (bot != null) com.oshi.desktop.ui.components.BotSheet.open(bot) else if (url.startsWith("https://", ignoreCase = true)) openInBrowser(url)
+}
+
+/** The sentence under a bot post when a tap did not reach the bot (null = it did). */
+private fun botDispatchProblem(r: com.oshi.desktop.bot.BotPlatform.Dispatch): String? = when (r) {
+    is com.oshi.desktop.bot.BotPlatform.Dispatch.Sent -> null
+    com.oshi.desktop.bot.BotPlatform.Dispatch.NotAMember -> t("bot.button.not_member")
+    com.oshi.desktop.bot.BotPlatform.Dispatch.UnknownBot -> t("bot.button.unknown_bot")
+    else -> t("bot.button.failed")
+}
+
+/** Settings → Bots, wired to the live client. Publishing runs off the UI thread. */
+@Composable
+private fun OwnedBotsSettings(client: OshiClient) {
+    val version = com.oshi.desktop.ui.components.OwnedBotsUi.version
+    val bots = remember(version) { runCatching { client.ownedBots.all() }.getOrDefault(emptyList()) }
+    val groups = remember(version) {
+        runCatching { client.groups.all().map { it.groupId to it.name } }.getOrDefault(emptyList())
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    com.oshi.desktop.ui.components.BotsPage(
+        bots = bots,
+        groups = groups,
+        serverUrl = client.serverUrl,
+        actions = com.oshi.desktop.ui.components.BotsActions(
+            onSave = { runCatching { client.ownedBots.save(it) }; com.oshi.desktop.ui.components.OwnedBotsUi.version++ },
+            onDelete = { runCatching { client.ownedBots.delete(it) }; com.oshi.desktop.ui.components.OwnedBotsUi.version++ },
+            onPublish = { bot, done ->
+                scope.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { client.publishOwnedBot(bot) }
+                    com.oshi.desktop.ui.components.OwnedBotsUi.version++
+                    done(r)
+                }
+            },
+            // The token is a secret: the sensitive clipboard (excluded from history/sync).
+            onCopy = { SensitiveClipboard.copy(it) },
+            onSaveProfile = { bot, done ->
+                scope.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { client.saveOwnedBotProfile(bot) }
+                    com.oshi.desktop.ui.components.OwnedBotsUi.version++
+                    done(r)
+                }
+            },
+            onRevoke = { bot, done ->
+                scope.launch {
+                    val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { client.revokeOwnedBotToken(bot) }
+                    com.oshi.desktop.ui.components.OwnedBotsUi.version++
+                    done(r)
+                }
+            },
+        ),
+        // __BOTS_PHASE1_2026_11_24__ BotFather.
+        adminGroups = remember(version) { botAdminGroups(client) },
+        fatherActions = com.oshi.desktop.ui.components.BotFatherActions(
+            checkUsername = { u ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    // S1 usernameAvailable; "taken" by one of OUR bots reads "already yours".
+                    val a = com.oshi.desktop.bot.BotFather.availabilityOf(u, client.botPlatform.usernameAvailable(u))
+                    val mine = runCatching { client.ownedBots.all().any { it.username == com.oshi.desktop.bot.BotUsername.normalize(u) } }.getOrDefault(false)
+                    if (a is com.oshi.desktop.bot.BotFather.Availability.Taken && mine) com.oshi.desktop.bot.BotFather.Availability.Mine else a
+                }
+            },
+            save = { bot ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { client.ownedBots.save(bot) }
+                    val r = client.saveOwnedBotProfile(bot)
+                    (client.ownedBots.get(bot.id) ?: bot) to r
+                }.also { com.oshi.desktop.ui.components.OwnedBotsUi.version++ }
+            },
+            addToGroup = { bot, gid, perms ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val b = client.ownedBots.get(bot.id) ?: bot
+                    client.addBotToGroup(com.oshi.desktop.bot.PublicBotProfile(b.botId, b.username, b.name, b.about, b.description, b.emoji, b.commands), gid, perms)
+                }.also { com.oshi.desktop.ui.components.OwnedBotsUi.version++ }
+            },
+            onCopy = { SensitiveClipboard.copy(it) },
+        ),
+    )
+}
+
+/** __BOTS_PHASE1_2026_11_24__ groups and channels (admin-only posting) this account administers. */
+internal fun botAdminGroups(client: OshiClient): List<com.oshi.desktop.ui.components.BotGroupChoice> =
+    runCatching {
+        com.oshi.desktop.bot.BotFather.adminGroups(client.groups.all(), client.address).map { g ->
+            com.oshi.desktop.ui.components.BotGroupChoice(
+                g.groupId, g.name,
+                isChannel = g.type == com.oshi.desktop.group.GroupType.ADMIN_ONLY ||
+                    g.effectiveSettings.postPolicy == com.oshi.desktop.group.GroupSettings.PostPolicy.ADMINS,
+            )
+        }
+    }.getOrDefault(emptyList())
+
+/** __BOTS_PHASE1_2026_11_24__ the bot screens' host over the live client. */
+internal fun botUiHost(client: OshiClient, copy: (String) -> Unit): com.oshi.desktop.ui.components.BotUiHost =
+    object : com.oshi.desktop.ui.components.BotUiHost {
+        override fun lookup(username: String) = client.botPlatform.byUsername(username)
+        override fun search(query: String) = client.botPlatform.search(query)
+        override fun adminGroups() = botAdminGroups(client)
+        override fun ownBotIds() = runCatching { client.ownedBots.all().map { it.botId }.toSet() }.getOrDefault(emptySet())
+        override fun add(bot: com.oshi.desktop.bot.PublicBotProfile, groupId: String, permissions: com.oshi.desktop.bot.BotPermissions) =
+            client.addBotToGroup(bot, groupId, permissions).also { com.oshi.desktop.ui.components.OwnedBotsUi.version++ }
+        override fun copy(text: String) = copy(text)
+    }

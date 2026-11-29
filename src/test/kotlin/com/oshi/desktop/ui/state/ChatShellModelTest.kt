@@ -401,7 +401,7 @@ class ChatShellModelTest {
         m.select(bob.address)
 
         val row = m.state.thread!!.messages.single()
-        assertEquals("(deleted)", row.body)
+        assertEquals(com.oshi.desktop.i18n.t("message.deleted_for_everyone"), row.body)
         assertTrue(row.deleted)
         assertFalse(row.body.contains("revoked"))
         assertFalse(m.state.conversations.single().preview.contains("revoked"))
@@ -827,6 +827,71 @@ class ChatShellModelTest {
                 assertTrue(it.path.isNotEmpty())
                 assertFalse(it.fromMe)
             }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * __OWN_VOICE_NOTE_BUBBLE_2026_11_21__ A voice note is a temp file deleted after the send. Our own
+     * bubble must still play it: the row points at a SEALED copy in `media/`, not at the deleted temp
+     * (seen in the running app: "the decrypted file is not at that path any more" on our own note).
+     */
+    @Test
+    fun `a voice note discarded after the send still plays from our own bubble`() {
+        val me = fx.client("me")
+        val peer = fx.client("peer")
+        fx.seedIncoming(me, peer.address, "t1", "hi")
+        val dir = java.nio.file.Files.createTempDirectory("oshi-voice").toFile()
+        try {
+            val bytes = ByteArray(4096) { (it * 7).toByte() }
+            val temp = java.io.File(dir, "voice-test.m4a").apply { writeBytes(bytes) }
+            val m = model(me)
+            m.select(peer.address)
+            m.attach(temp, com.oshi.desktop.store.MediaType.AUDIO, discardAfterSend = true)
+
+            assertFalse("the plaintext temp is still deleted", temp.exists())
+            val mine = m.state.thread!!.media.single { it.fromMe }
+            val kept = java.io.File(mine.path)
+            assertTrue("our row must point at a file that exists: ${mine.path}", kept.isFile)
+            assertEquals("same filename on the wire", "voice-test.m4a", kept.name)
+            assertTrue("kept sealed at rest", com.oshi.desktop.store.MediaVault.isSealed(kept))
+            assertTrue(me.mediaVault.openStream(kept).use { it.readBytes() }.contentEquals(bytes))
+            assertTrue("the peer received it", peer.router.poll() >= 1)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * __VOICE_NOTE_DURATION_2026_11_21__ A voice note carries no duration on the wire; both rows
+     * (sent and received) read it from the container, so the list says "Voice Message · 0:02".
+     */
+    @Test
+    fun `a voice note's length is recorded on both sides and shown in the list preview`() {
+        val me = fx.client("me")
+        val peer = fx.client("peer")
+        val dir = java.nio.file.Files.createTempDirectory("oshi-voice-len").toFile()
+        try {
+            val wav = java.io.File(dir, "voice-len.wav")
+            val fmt = javax.sound.sampled.AudioFormat(44_100f, 16, 1, true, false)
+            val pcm = ByteArray(44_100 * 2 * 2)   // 2.0 s of silence
+            javax.sound.sampled.AudioSystem.write(
+                javax.sound.sampled.AudioInputStream(java.io.ByteArrayInputStream(pcm), fmt, (pcm.size / 2).toLong()),
+                javax.sound.sampled.AudioFileFormat.Type.WAVE, wav,
+            )
+            assertEquals(
+                com.oshi.desktop.app.OshiClient.SendOutcome.SENT,
+                peer.sendFile(me.address, wav, com.oshi.desktop.store.MediaType.AUDIO),
+            )
+            assertTrue(me.router.poll() >= 1)
+            val received = me.messages.messages(peer.address).single { it.mediaType == com.oshi.desktop.store.MediaType.AUDIO }
+            val sent = peer.messages.messages(me.address).single { it.mediaType == com.oshi.desktop.store.MediaType.AUDIO }
+            assertEquals(2_000L, received.mediaDurationMs)
+            assertEquals(2_000L, sent.mediaDurationMs)
+            val m = model(me)
+            val row = m.state.conversations.single { it.id == peer.address }
+            assertTrue("got: ${row.preview}", row.preview.endsWith("· 0:02"))
         } finally {
             dir.deleteRecursively()
         }
@@ -1298,7 +1363,7 @@ class ChatShellModelTest {
         m.deleteMessage("m1")
 
         assertTrue(m.state.thread!!.messages.single().deleted)
-        assertEquals("(deleted)", m.state.thread!!.messages.single().body)
+        assertEquals(com.oshi.desktop.i18n.t("message.deleted_for_everyone"), m.state.thread!!.messages.single().body)
         assertEquals(Severity.OK, m.state.notice!!.severity)
     }
 

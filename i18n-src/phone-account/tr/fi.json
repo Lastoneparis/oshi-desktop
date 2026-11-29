@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Käytä puhelimesi tiliä",
+  "desktop.switch.body": "Käytätkö jo OSHIa puhelimessa? Käytä samaa tiliä täällä: sama osoite, samat yhteystiedot. Tämän tietokoneen nykyistä tiliä ei poisteta, se säilytetään varmuuskopiokansiossa.",
+  "desktop.switch.action": "Vaihda puhelimeni tiliin",
+  "desktop.switch.confirm": "OSHI sulkeutuu. Avaa se uudelleen ja liitä puhelimesi palautusavain (Asetukset → Varmuuskopioi avaimet → Paljasta avain) tai valitse kuvakaappaus sen QR-koodista. Sulje se näkymä, jos haluat pitää tämän tilin.",
+  "desktop.switch.confirm.action": "Sulje OSHI ja vaihda"
+}

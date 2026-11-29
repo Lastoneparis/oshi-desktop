@@ -413,6 +413,19 @@ class CallMediaLeg internal constructor(
         if (relay != null && relay.usable(now)) {
             if (relay.send(sealed)) { relaySent.incrementAndGet(); sent = true }
             diagTx("UDP_RELAY", isVideo, sealed.size)
+            // __CALL_FLUIDITY_2026_11_21__ UDP stall bridge. `usable` trusts the relay for
+            // 15 s after its last reply, so a path that died under us (Wi-Fi → 4G, a NAT
+            // that dropped the mapping) used to be written into for up to 15 s before the
+            // WebSocket took over. Once the relay has gone [UDP_STALL_MS] without a media
+            // packet that it used to carry, ALSO send on the WebSocket and re-register at
+            // once. The server drops the second copy of a (sender, type, seq) inside 4 s
+            // (`call_server.js` isDuplicateMedia), so the peer still gets one.
+            val ws = wsRelay
+            if (ws != null && udpStalled(relay.lastMediaRxMs, now) && ws.usable(now)) {
+                if (ws.send(sealed)) { wsSent.incrementAndGet(); sent = true }
+                if (stallSinceMs == 0L) { stallSinceMs = now; log("call: ${spec.callId} udp relay silent ${now - relay.lastMediaRxMs} ms — bridging on the WebSocket") }
+                relay.nudge()
+            } else stallSinceMs = 0L
             return sent
         }
         val ws = wsRelay
@@ -424,6 +437,8 @@ class CallMediaLeg internal constructor(
         }
         return sent
     }
+
+    @Volatile private var stallSinceMs = 0L
 
     /** [p2pHealthy] for audio: the pair must be carrying AUDIO, not just any media. */
     private fun p2pAudioHealthy(now: Long): Boolean {
@@ -707,6 +722,13 @@ class CallMediaLeg internal constructor(
          */
         const val MAX_CANDIDATE_PUBLISHES = 4L
 
+        /** __CALL_FLUIDITY_2026_11_21__ The relay carried media, then nothing for this long. */
+        const val UDP_STALL_MS = 1_500L
+
+        /** True when the `:8089` relay carried media before and has been silent [UDP_STALL_MS]. */
+        fun udpStalled(lastMediaRxMs: Long, nowMs: Long): Boolean =
+            lastMediaRxMs > 0 && nowMs - lastMediaRxMs >= UDP_STALL_MS
+
         /** Android `P2P_GRACE_PERIOD_MS`: a freshly selected pair is trusted this long. */
         const val P2P_GRACE_MS = 5_000L
 
@@ -881,7 +903,11 @@ data class CallRelayConfig(
 
     companion object {
         /** What the phones use: `/voip/turn-creds` + coturn, `:8089`, and the WebSocket relay. */
-        fun production(relayOnly: Boolean = false): CallRelayConfig =
+        // __CALL_RELAY_ONLY_ENV_2026_11_21__ `OSHI_CALL_RELAY_ONLY=1` (the phones' `forceRelay`):
+        // probe and send on RELAY pairs only, never a direct path — how a QA run proves a call
+        // works when a direct path cannot (two windows on one Mac always find a host pair).
+        // Only ever MORE private than the default; nothing reads it unless it is set.
+        fun production(relayOnly: Boolean = System.getenv("OSHI_CALL_RELAY_ONLY") == "1"): CallRelayConfig =
             CallRelayConfig(
                 PRODUCTION_CREDS, UdpRelayClient.DEFAULT_SERVER, relayOnly,
                 webSocketUrl = WsRelayClient.urlFor(com.oshi.desktop.net.V2Http.defaultBaseUrl()),

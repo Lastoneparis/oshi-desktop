@@ -110,7 +110,14 @@ object DesktopOhttp {
         }
 
     /** The persisted user choice, OFF by default. Says nothing about availability. */
-    fun isEnabled(): Boolean = cachedEnabled ?: prefs().load().also { cachedEnabled = it }
+    fun userEnabled(): Boolean = cachedEnabled ?: prefs().load().also { cachedEnabled = it }
+
+    /**
+     * __STRICT_MODE_2026_11_22__ The EFFECTIVE choice: the person's, or strict mode (which forces
+     * the relay on where one is configured — [transport] still checks that). The person's own
+     * value is never rewritten, so it is what comes back when the mode is turned off.
+     */
+    fun isEnabled(): Boolean = userEnabled() || com.oshi.desktop.store.StrictMode.enabled
 
     fun setEnabled(on: Boolean) {
         synchronized(this) {

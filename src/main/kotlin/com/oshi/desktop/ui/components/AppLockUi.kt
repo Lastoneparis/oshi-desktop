@@ -219,6 +219,9 @@ internal fun SecretField(
  */
 @Composable
 fun SecuritySettingsContent(initialMode: PasscodeMode? = null) {
+    // __STRICT_MODE_2026_11_22__ the explanation page replaces the cards while open.
+    if (StrictModeNavigation.explaining) { StrictModeExplanation(); return }
+    StrictModeCard()
     val cfg = AppLock.config
     var mode by remember { mutableStateOf(initialMode) }
     var notice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -279,6 +282,9 @@ fun SecuritySettingsContent(initialMode: PasscodeMode? = null) {
             }
         }
     }
+
+    // __SCREEN_CAPTURE_PROTECTION_2026_11_20__ (self-contained: ScreenCaptureSettings.kt)
+    ScreenCaptureSettingsCard()
 }
 
 enum class PasscodeMode { SET, CHANGE, REMOVE }

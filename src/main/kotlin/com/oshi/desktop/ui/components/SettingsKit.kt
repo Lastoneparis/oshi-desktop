@@ -201,7 +201,7 @@ private fun SettingsRowShell(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .background(if (hovered.value && onClick != null) OshiTheme.surface.copy(alpha = 0.6f) else Color.Transparent)
+            .background(if (hovered.value && onClick != null) OshiTheme.surface.atMostAlpha(0.6f) else Color.Transparent)
             .let { if (onClick != null) it.focusRing(OshiTheme.radiusSm).clickable(source, null, onClick = onClick) else it }
             .padding(horizontal = OshiTheme.lg, vertical = OshiTheme.md),
         verticalAlignment = Alignment.CenterVertically,

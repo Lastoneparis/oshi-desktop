@@ -142,7 +142,8 @@ object TlsLook {
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         tmf.init(null as KeyStore?)
         val jdk = tmf.trustManagers.filterIsInstance<X509ExtendedTrustManager>().first()
-        return MappedTrust(jdk)
+        // __DESKTOP_CERT_PINNING_2026_11_20__ the same pins on the Conscrypt context.
+        return CertificatePins.PinningTrust(MappedTrust(jdk))
     }
 
     // __TLS_LOOK_GROUPS_JDK20_2026_11_19__ On JDK 20+ `SSLParameters` has `namedGroups`, and

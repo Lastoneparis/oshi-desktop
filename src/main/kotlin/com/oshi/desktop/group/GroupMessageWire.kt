@@ -136,6 +136,12 @@ object GroupMessageWire {
         val mentions: List<MentionWire.Mention> = emptyList(),
         /** __VIDEO_NOTE_2026_09_24__ spec §2.B/§2.D: `videoNote`/`durationMs` next to `mediaType`. */
         val videoNote: com.oshi.desktop.media.VideoNoteWire.Meta? = null,
+        /**
+         * __GROUP_COMMENTS_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2.12.2: this message is a comment
+         * under the post with this id (emitted UPPERCASE, compared case-insensitively). Shipped
+         * decoders ignore the key and show the body — always a `💬REPLY💬` envelope — as a reply.
+         */
+        val commentOn: String? = null,
     ) {
         val isSystem: Boolean get() = systemMessageType != null || senderPublicKey == SYSTEM_SENDER
     }
@@ -144,6 +150,8 @@ object GroupMessageWire {
     const val SYSTEM_SENDER: String = "SYSTEM"
     const val SYSTEM_EDITED: String = "message_edited"
     const val SYSTEM_DELETED: String = "message_deleted"
+    /** __GROUP_COMMENTS_2026_11_21__ §2.12.2 top-level key. */
+    const val KEY_COMMENT_ON: String = "commentOn"
 
     /**
      * The JSON an iPhone's `JSONDecoder().decode(GroupMessage.self, …)` accepts, in Android's
@@ -203,6 +211,8 @@ object GroupMessageWire {
         json.str("senderName", msg.senderName.orEmpty())
         // __MENTIONS_2026_09_23__ last, optional, ignored by every shipped decoder (MentionWire).
         MentionWire.render(msg.mentions)?.let { json.obj(MentionWire.FIELD, it) }
+        // __GROUP_COMMENTS_2026_11_21__ §2.12.2, optional, never on a system message.
+        GroupComments.wireCommentOn(msg.commentOn)?.let { json.str(KEY_COMMENT_ON, it.uppercase(java.util.Locale.ROOT)) }
         return json.build()
     }
 
@@ -275,6 +285,7 @@ object GroupMessageWire {
             },
             mentions = MentionWire.parse(o.opt(MentionWire.FIELD)),
             videoNote = com.oshi.desktop.media.VideoNoteWire.read(o, o.opt("mediaType") as? String, null),
+            commentOn = GroupComments.wireCommentOn(o.opt(KEY_COMMENT_ON) as? String),
         )
     }
 

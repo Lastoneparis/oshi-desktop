@@ -38,7 +38,7 @@ class MessagePushClient(
     private val senderAddress: String,
     private val log: (String) -> Unit = {},
     private val userAgent: String = defaultUserAgent(),
-    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val clockMs: () -> Long = { ServerClock.nowMs() },
     /** Tests run synchronously; production hands the POST to [executor]. */
     private val synchronous: Boolean = false,
 ) : AutoCloseable {
@@ -116,7 +116,10 @@ class MessagePushClient(
         signedHeaders(body).forEach { (k, v) -> b.header(k, v) }
         b.POST(HttpRequest.BodyPublishers.ofByteArray(body))
         return try {
-            http.send(b.build(), HttpResponse.BodyHandlers.discarding()).statusCode()
+            val sentAt = System.currentTimeMillis()
+            val resp = http.send(b.build(), HttpResponse.BodyHandlers.discarding())
+            ServerClock.observeHeader(resp.headers().firstValue("date").orElse(null), sentAt, System.currentTimeMillis())
+            resp.statusCode()
         } catch (e: Exception) {
             -1
         }

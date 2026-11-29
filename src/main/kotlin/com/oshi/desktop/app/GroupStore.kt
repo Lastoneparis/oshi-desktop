@@ -1,6 +1,7 @@
 package com.oshi.desktop.app
 
 import com.oshi.desktop.group.GroupDefinition
+import com.oshi.desktop.group.GroupEvents
 import com.oshi.desktop.group.GroupIdentity
 import com.oshi.desktop.group.GroupUpdateWire
 import com.oshi.desktop.store.DesktopPaths
@@ -118,9 +119,103 @@ class GroupStore(
     @Synchronized
     fun delete(groupId: String): Boolean {
         val map = load()
-        val removed = map.remove(GroupIdentity.canonicalGroupId(groupId)) != null
+        val gid = GroupIdentity.canonicalGroupId(groupId)
+        val removed = map.remove(gid) != null
+        events.remove(gid); pendingJoins.remove(gid); handlePutAt.remove(gid)
         if (removed) persist(map)
         return removed
+    }
+
+    // ------------------------------------------------------------------ __GROUP_INFO_SETTINGS_2026_11_20__
+    // Local, device-only state of GROUP_INFO_SETTINGS_SPEC, kept in this SEALED file beside the
+    // definitions because it names people (§2.8) or link secrets. Never on the wire.
+
+    /** §2.8 recent events per group (48 h, ≤ 500). */
+    private var events: MutableMap<String, List<GroupEvents.Event>> = mutableMapOf()
+
+    /** §2.5 the welcome message shown ONCE per group id on this device: gid → the text shown. */
+    private var welcomeShown: MutableMap<String, String> = mutableMapOf()
+
+    /** Groups we asked to join through a private link and whose definition has not landed yet. */
+    private var pendingJoins: MutableSet<String> = mutableSetOf()
+
+    /** §4.3 handles whose DELETE failed; retried at the next launch. */
+    private var pendingUnregister: MutableSet<String> = mutableSetOf()
+
+    /** §4.2 when this device last PUT the group's handle (re-PUT at most every 7 days). */
+    private var handlePutAt: MutableMap<String, Long> = mutableMapOf()
+
+    @Synchronized
+    fun events(groupId: String, nowMs: Long = System.currentTimeMillis()): List<GroupEvents.Event> {
+        load()
+        return GroupEvents.prune(events[GroupIdentity.canonicalGroupId(groupId)].orEmpty(), nowMs)
+    }
+
+    @Synchronized
+    fun appendEvents(groupId: String, add: List<GroupEvents.Event>, nowMs: Long = System.currentTimeMillis()) {
+        if (add.isEmpty()) return
+        val map = load()
+        val gid = GroupIdentity.canonicalGroupId(groupId)
+        events[gid] = GroupEvents.prune(events[gid].orEmpty() + add, nowMs)
+        persist(map)
+    }
+
+    @Synchronized
+    fun welcomeShown(groupId: String): String? { load(); return welcomeShown[GroupIdentity.canonicalGroupId(groupId)] }
+
+    /** Record the welcome as shown. False when it already was (one per group id per device). */
+    @Synchronized
+    fun markWelcomeShown(groupId: String, text: String): Boolean {
+        val map = load()
+        val gid = GroupIdentity.canonicalGroupId(groupId)
+        if (gid in welcomeShown) return false
+        welcomeShown[gid] = text
+        persist(map)
+        return true
+    }
+
+    @Synchronized
+    fun isPendingJoin(groupId: String): Boolean { load(); return GroupIdentity.canonicalGroupId(groupId) in pendingJoins }
+
+    @Synchronized
+    fun setPendingJoin(groupId: String, pending: Boolean) {
+        val map = load()
+        val gid = GroupIdentity.canonicalGroupId(groupId)
+        if (if (pending) pendingJoins.add(gid) else pendingJoins.remove(gid)) persist(map)
+    }
+
+    @Synchronized
+    fun pendingUnregister(): Set<String> { load(); return pendingUnregister.toSet() }
+
+    @Synchronized
+    fun setPendingUnregister(handle: String, pending: Boolean) {
+        val map = load()
+        if (if (pending) pendingUnregister.add(handle) else pendingUnregister.remove(handle)) persist(map)
+    }
+
+    @Synchronized
+    fun handlePutAt(groupId: String): Long? { load(); return handlePutAt[GroupIdentity.canonicalGroupId(groupId)] }
+
+    @Synchronized
+    fun setHandlePutAt(groupId: String, atMs: Long?) {
+        val map = load()
+        val gid = GroupIdentity.canonicalGroupId(groupId)
+        if (atMs == null) handlePutAt.remove(gid) else handlePutAt[gid] = atMs
+        persist(map)
+    }
+
+    /** §2.7 Unban: drop [key] from THIS device's tombstones only (no broadcast, no version bump). */
+    @Synchronized
+    fun unban(groupId: String, key: String): GroupDefinition? {
+        val map = load()
+        val gid = GroupIdentity.canonicalGroupId(groupId)
+        val g = map[gid] ?: return null
+        val kept = g.evictedMemberKeys.filterNot { GroupIdentity.sameIdentity(it, key) }
+        if (kept.size == g.evictedMemberKeys.size) return g
+        val updated = g.copy(evictedMemberKeys = kept)
+        map[gid] = updated
+        persist(map)
+        return updated
     }
 
     /** Group ids only, for a prefix resolver. */
@@ -150,6 +245,17 @@ class GroupStore(
             val muted = o.optJSONArray("muted")?.let { m -> (0 until m.length()).map { m.optString(it) }.toSet() }.orEmpty()
             blocked = o.optJSONArray("blocked")?.let { b -> (0 until b.length()).map { b.optString(it) }.toMutableSet() } ?: mutableSetOf()
             mutedAt = o.optJSONObject("mutedAt")?.let { m -> m.keys().asSequence().associateWith { m.optLong(it) }.toMutableMap() } ?: mutableMapOf()
+            // __GROUP_INFO_SETTINGS_2026_11_20__ local settings state (absent in older files = empty).
+            events = o.optJSONObject("events")?.let { e ->
+                e.keys().asSequence().associateWith { k ->
+                    val arr = e.optJSONArray(k) ?: JSONArray()
+                    (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(GroupEvents.Event::fromJson) }
+                }.toMutableMap()
+            } ?: mutableMapOf()
+            welcomeShown = o.optJSONObject("welcomeShown")?.let { m -> m.keys().asSequence().associateWith { m.optString(it) }.toMutableMap() } ?: mutableMapOf()
+            pendingJoins = o.optJSONArray("pendingJoins")?.let { b -> (0 until b.length()).map { b.optString(it) }.toMutableSet() } ?: mutableSetOf()
+            pendingUnregister = o.optJSONArray("pendingUnregister")?.let { b -> (0 until b.length()).map { b.optString(it) }.toMutableSet() } ?: mutableSetOf()
+            handlePutAt = o.optJSONObject("handlePutAt")?.let { m -> m.keys().asSequence().associateWith { m.optLong(it) }.toMutableMap() } ?: mutableMapOf()
             for (i in 0 until arr.length()) {
                 val body = arr.optString(i, "")
                 if (body.isEmpty()) continue
@@ -181,7 +287,13 @@ class GroupStore(
         for ((gid, g) in map) if (g.isMuted) muted.put(gid)
         val json = JSONObject().put("v", 1).put("groups", arr).put("muted", muted)
             .put("blocked", JSONArray(blocked.sorted()))
-            .put("mutedAt", JSONObject(mutedAt.toSortedMap() as Map<*, *>)).toString()
+            .put("mutedAt", JSONObject(mutedAt.toSortedMap() as Map<*, *>))
+            .put("events", JSONObject().also { e -> for ((k, v) in events) if (v.isNotEmpty()) e.put(k, JSONArray(v.map { it.toJson() })) })
+            .put("welcomeShown", JSONObject(welcomeShown.toSortedMap() as Map<*, *>))
+            .put("pendingJoins", JSONArray(pendingJoins.sorted()))
+            .put("pendingUnregister", JSONArray(pendingUnregister.sorted()))
+            .put("handlePutAt", JSONObject(handlePutAt.toSortedMap() as Map<*, *>))
+            .toString()
         SealedJsonFile.write(file, atRestKey, LocalDataKeys.GROUPS, json) { back ->
             JSONObject(back).getJSONArray("groups").length() == map.size
         }

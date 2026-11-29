@@ -35,7 +35,7 @@ class DesktopRelayConnector(
     private val credentials: () -> RelayDeviceCredentials,
     private val log: (String) -> Unit = {},
     /** The account signature's timestamp source (tests pin it to prove same-millisecond connects). */
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = { com.oshi.desktop.net.ServerClock.nowMs() },
 ) : RelayConnector {
 
     private val http: HttpClient = HttpClient.newBuilder()

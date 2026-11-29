@@ -119,7 +119,8 @@ object UdpRelayAuth {
  */
 class RelayTokenSource(
     private val fetch: () -> RelayToken?,
-    private val clock: () -> Long = System::currentTimeMillis,
+    // `expiresAt` is a SERVER instant: judge it on the server's clock (ServerClock).
+    private val clock: () -> Long = { com.oshi.desktop.net.ServerClock.nowMs() },
     private val minRefetchMs: Long = 5_000L,
 ) {
     @Volatile private var token: RelayToken? = null

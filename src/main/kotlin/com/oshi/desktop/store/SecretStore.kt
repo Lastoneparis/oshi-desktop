@@ -64,6 +64,11 @@ interface SecretStore {
          * the vault still refuses to open (never a fresh identity).
          */
         fun detectFor(vault: File, service: String = SERVICE): SecretStore? {
+            // __THROWAWAY_PROFILE_PASSPHRASE_2026_11_21__ `OSHI_KEY_STORE=passphrase` keeps a NEW
+            // (or passphrase) profile out of the OS key store entirely, so a scripted test
+            // identity on a developer's Mac never adds an entry to the login Keychain. An
+            // existing os-store vault still opens with its store: never a fresh identity.
+            if (System.getenv("OSHI_KEY_STORE") == "passphrase" && !KeyVault.isOsStoreVault(vault)) return null
             detect(service)?.let { return it }
             if (!KeyVault.isOsStoreVault(vault)) return null
             val backend: SecretStore = when {
@@ -173,11 +178,13 @@ internal class LinuxSecretToolStore(private val service: String) : SecretStore {
      */
     private val keyringAcceptsAWrite: Boolean by lazy {
         val tool = secretTool() ?: return@lazy false
-        val probe = "__probe__"
+        val probe = probeAccount()
         val value = "AAEC"   // three constant bytes, base64
         val put = Proc.run(
             listOf(tool, "store", "--label=OSHI key store probe", "service", service, "account", probe),
-            stdin = value, timeoutSeconds = 8,
+            // Long enough to answer a locked keyring's unlock prompt (see UNLOCK_PROMPT_SECONDS);
+            // a keyring that fails answers at once, so only a person at a dialog waits this long.
+            stdin = value, timeoutSeconds = 60,
         )
         if (!writeProbePassed(put, null, value)) return@lazy false
         val got = Proc.run(
@@ -187,19 +194,26 @@ internal class LinuxSecretToolStore(private val service: String) : SecretStore {
         writeProbePassed(put, got, value)
     }
 
+    /**
+     * __LINUX_KEYRING_LOOKUP_2026_11_21__ "not found" and "could not ask" are different answers.
+     * Every failure used to be `null`, which `KeyVault` reads as "the master key is MISSING from
+     * the keyring" and answers with the scariest message it has (restore the entry, or lose the
+     * address) — for a user who had merely uninstalled `libsecret-tools`, dismissed the keyring's
+     * unlock prompt, or taken longer than 20 s to type their password into it. Those now throw
+     * with the real reason, and the window says what to do (install the tool / unlock).
+     */
     override fun get(account: String): ByteArray? {
-        val tool = secretTool() ?: return null
-        val r = Proc.run(listOf(tool, "lookup", "service", service, "account", account))
-        if (r.exitCode != 0) return null
-        return decodeStoredSecret(r.stdout, id)
+        val tool = secretTool() ?: throw SecretStoreException(NOT_INSTALLED)
+        val r = Proc.run(listOf(tool, "lookup", "service", service, "account", account), timeoutSeconds = UNLOCK_PROMPT_SECONDS)
+        return lookupResult(r, id)
     }
 
     override fun put(account: String, secret: ByteArray) {
-        val tool = secretTool() ?: throw SecretStoreException("secret-tool is unavailable")
+        val tool = secretTool() ?: throw SecretStoreException(NOT_INSTALLED)
         val b64 = Base64.getEncoder().encodeToString(secret)
         val r = Proc.run(
             listOf(tool, "store", "--label=OSHI master key", "service", service, "account", account),
-            stdin = b64,
+            stdin = b64, timeoutSeconds = UNLOCK_PROMPT_SECONDS,
         )
         if (r.exitCode != 0) throw SecretStoreException("secret-tool store failed: ${r.stderr.trim()}")
     }
@@ -209,6 +223,45 @@ internal class LinuxSecretToolStore(private val service: String) : SecretStore {
     }
 
     internal companion object {
+        /**
+         * __CONCURRENT_KEYRING_PROBE_2026_11_22__ The probe's entry is PRIVATE to this probe.
+         *
+         * It used to be the fixed account `__probe__`, i.e. ONE keyring item shared by every
+         * OSHI process on the machine. Two processes starting together (the window and a console
+         * client, two profiles, or the PC smoke run's ALICE and BOB, spawned in the same
+         * instant) interleave as
+         *
+         *     A store   B store (replaces A's item)   A lookup OK   A clear   B lookup -> NOT FOUND
+         *
+         * and B decides "this keyring does not take a write". For a FRESH profile that means
+         * no OS key store at all: `Cannot open this account: a passphrase is required: no OS
+         * key store is available on this machine` — the pc-smoke deb leg's ~1-in-3 failure,
+         * which always passed on a re-run because the race only needs different timing.
+         * A random suffix per probe makes each process store, read back and clear ITS OWN item.
+         */
+        internal fun probeAccount(random: java.security.SecureRandom = java.security.SecureRandom()): String {
+            val b = ByteArray(8).also(random::nextBytes)
+            return "__probe__." + b.joinToString("") { "%02x".format(it) }
+        }
+
+        /** Recognised by `UiLauncher.reportStartupFailure`, which then names the package to install. */
+        const val NOT_INSTALLED = "secret-tool is not installed (Debian/Ubuntu: libsecret-tools, Fedora: libsecret)"
+
+        /**
+         * A LOCKED keyring (auto-login desktops never unlock it) answers `store`/`lookup` with
+         * an unlock dialog and waits for the person. 8–20 s was not enough to read it and type
+         * a password: the process was killed mid-prompt and the app reported a missing key.
+         */
+        const val UNLOCK_PROMPT_SECONDS = 120L
+
+        /** `secret-tool lookup`: exit 0 = found, exit 1 with nothing on stderr = not found, anything else = failure. */
+        internal fun lookupResult(r: Proc.Result, id: String): ByteArray? {
+            if (r.timedOut) throw SecretStoreException("$id did not answer within $UNLOCK_PROMPT_SECONDS s (is the keyring locked, with an unlock prompt open?)")
+            if (r.exitCode == 0) return decodeStoredSecret(r.stdout, id)
+            if (r.exitCode == 1 && r.stderr.isBlank()) return null
+            throw SecretStoreException("secret-tool lookup failed (exit ${r.exitCode}): ${r.stderr.trim().ifEmpty { "no reason given" }}")
+        }
+
         /**
          * The probe's verdict, separated from the processes that produce it so the
          * cases that matter can be asserted without a keyring.

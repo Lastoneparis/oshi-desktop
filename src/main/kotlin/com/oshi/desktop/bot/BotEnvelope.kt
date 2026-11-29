@@ -182,6 +182,10 @@ object BotEnvelope {
         val mediaData: ByteArray?,
         /** __BOT_E2E_2026_09_23__ How this post reached the queue — drives the honest label. */
         val sealing: Sealing = Sealing.NONE,
+        /** __BOTS_PHASE1_2026_11_24__ the bot's PUBLIC id (server-stamped, `BotIds.publicIdFor`); "" on legacy posts. */
+        val botId: String = "",
+        /** __BOTS_PHASE1_2026_11_24__ the raw `replyMarkup` (inline keyboard) JSON, or null. */
+        val replyMarkup: String? = null,
     ) {
         /**
          * The synthetic sender string, `bot:<8 hex>` — iOS's by-content form. See the class
@@ -263,6 +267,19 @@ object BotEnvelope {
             val text: String,
             val showAlert: Boolean,
             val sealing: Sealing,
+            /** __BOTS_PHASE1_2026_11_24__ S6: the group of the tapped post ("" from older servers). */
+            val groupId: String = "",
+        ) : Decoded()
+
+        /**
+         * __BOTS_PHASE1_2026_11_24__ S5: a bot's edit / delete / pin of one of its earlier posts.
+         * [op] is null when the payload is unusable (it is still acked).
+         */
+        data class Action(
+            override val envelopeMessageId: String,
+            val groupId: String,
+            val op: BotPostOp?,
+            val sealing: Sealing,
         ) : Decoded()
 
         /**
@@ -289,7 +306,7 @@ object BotEnvelope {
         }
         val id = envelopeId ?: return Decoded.Dropped(null, "malformed envelope")
         val type = outer.optString("type", "")
-        if (type != TYPE && type != CALLBACK_ANSWER_TYPE) return Decoded.Dropped(id, "unknown bot payload type")
+        if (type != TYPE && type != CALLBACK_ANSWER_TYPE && type != BotPostOp.OUTER_TYPE) return Decoded.Dropped(id, "unknown bot payload type")
 
         val sealed = BotSealedEnvelope.isSealed(outer)
         val (payload, sealing) = if (sealed) {
@@ -316,6 +333,10 @@ object BotEnvelope {
 
         return if (type == TYPE) {
             Decoded.Message(fromJson(id, payload, sealing))
+        } else if (type == BotPostOp.OUTER_TYPE) {
+            // S5: match on the OUTER botId (the server's stamp), fall back to the inner one.
+            val botId = outer.optString("botId", "").ifEmpty { payload.optString("botId", "") }
+            Decoded.Action(id, outer.optString("groupId", "").ifEmpty { payload.optString("groupId", "") }, BotPostOp.of(payload, botId), sealing)
         } else {
             Decoded.CallbackAnswer(
                 envelopeMessageId = id,
@@ -323,6 +344,7 @@ object BotEnvelope {
                 text = payload.optString("text", ""),
                 showAlert = payload.optBoolean("showAlert", false),
                 sealing = sealing,
+                groupId = payload.optString("groupId", "").ifEmpty { outer.optString("groupId", "") },
             )
         }
     }
@@ -446,6 +468,8 @@ object BotEnvelope {
             mediaFileName = json.optString("mediaFileName", "").ifEmpty { null },
             mediaData = mediaData,
             sealing = sealing,
+            botId = json.optString("botId", ""),
+            replyMarkup = (json.optJSONObject("replyMarkup") ?: json.optJSONObject("reply_markup"))?.toString(),
         )
     }
 

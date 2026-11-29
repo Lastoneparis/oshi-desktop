@@ -136,7 +136,11 @@ class ClientWiringTest {
     // ============================================================ row 0.19 inbound
 
     @Test
-    fun `an inbound location share is rendered to one line, not stored as JSON`() {
+    fun `an inbound location share is stored as its payload, which the window draws as a map card`() {
+        // __DESKTOP_1_6_PARITY__ 1.5.1 stored an English sentence ("📍 Live location, 60m left: …")
+        // and the window printed it. The row now keeps the payload, exactly as a poll does, and
+        // `ChatShellModel.row` decodes it into a LocationCardRow (never the JSON: the body is
+        // emptied and the card drawn — ChatShellModelTest / ListPreviewTest hold that half).
         val me = fx.client("me")
         val peer = fx.client("peer", publish = false).address
         val now = System.currentTimeMillis()
@@ -152,15 +156,38 @@ class ClientWiringTest {
 
         assertTrue("PlaceRouter was never reached", seen is com.oshi.desktop.place.PlaceEvent.Location)
         val row = me.messages.messages(peer).single()
-        assertFalse(
-            "the raw sentinel was stored — a user would see a wall of JSON",
-            row.content!!.startsWith(ControlPrefix.LOCATION),
-        )
-        assertTrue("nothing was rendered", row.content!!.contains("📍"))
+        val decoded = LocationPayload.decode(row.content!!)
+        assertNotNull("the stored row no longer decodes as a location", decoded)
+        assertEquals(48.8584, decoded!!.latitude, 1e-9)
         assertNotNull(
             "the live share was not folded into the tracker",
             me.places.tracker().session("s-1"),
         )
+        // A live share's position ping is silent and is NOT a second row.
+        val ping = LocationPayload.encode(
+            latitude = 48.8585, longitude = 2.2946, atUnixMillis = now + 10_000,
+            isLive = true, expiresAtUnixMillis = now + 3_600_000, sessionId = "s-1", isUpdate = true,
+        )
+        fx.inbound(me, peer, ping, ts = now + 10_000)
+        assertEquals(1, me.messages.messages(peer).size)
+    }
+
+    @Test
+    fun `an inbound safety check-in keeps its payload, so the sheet can read the schedule`() {
+        // __DESKTOP_1_6_PARITY__ the exact string Android/iOS put on the wire.
+        val me = fx.client("me")
+        val peer = fx.client("peer", publish = false).address
+        val now = System.currentTimeMillis()
+        val wire = "💓ALIVE💓{\"v\":1,\"t\":\"on\",\"at\":${now / 1000.0},\"iv\":172800}"
+        fx.inbound(me, peer, wire, ts = now)
+        val row = me.messages.messages(peer).single()
+        val state = com.oshi.desktop.ui.state.AliveState.from(me.messages.messages(peer))
+        assertEquals(172_800L, state.theirs!!.intervalSeconds)
+        assertNull(state.mine)
+        assertTrue(com.oshi.desktop.msg.AliveCheckInPayload.isEvent(row.content!!))
+        // A future version is refused, not stored as prose.
+        fx.inbound(me, peer, "💓ALIVE💓{\"v\":9,\"t\":\"ok\",\"at\":${now / 1000.0},\"iv\":3600}", ts = now + 1)
+        assertEquals(1, me.messages.messages(peer).size)
     }
 
     @Test
@@ -356,12 +383,13 @@ class ClientWiringTest {
         assertEquals(OshiClient.SendOutcome.SENT, a.sendContactCard(b.address, c.address))
         assertEquals(1, b.router.poll())
 
-        assertNotNull(
+        assertTrue(
             "the card was stored as bytes and never decoded — ContactCardPayload was not reached",
-            b.contacts.get(c.address),
+            b.messages.messages(a.address).single().content!!.startsWith("Contact: carol"),
         )
-        assertEquals("carol", b.contacts.get(c.address)!!.displayName)
-        assertTrue(b.messages.messages(a.address).single().content!!.startsWith("Contact: carol"))
+        // __CONTACT_CARD_AUTO_ADD_2026_11_20__ shown, never written to the contact list: a
+        // stranger's card must not plant a named contact without the person's action.
+        assertNull(b.contacts.get(c.address))
     }
 
     // ============================================================ row 0.25 scheduled
@@ -509,6 +537,30 @@ class ClientWiringTest {
         b.router.poll()
         assertEquals("the definition never reached B's ingest path", 1, b.groups.all().size)
         assertEquals("standup", b.groups.all().single().name)
+    }
+
+    // __INTEROP_REPL_2026_11_21__ the console drives §2/§2.12 the way the window does, so a
+    // scripted desktop can sit opposite a real phone.
+    @Test
+    fun `the REPL reaches the group settings and comments package`() {
+        val a = fx.client("a")
+        val b = fx.client("b")
+        fx.repl(a, "/group new channel ${b.address}")
+        val gid = a.groups.all().single().groupId.take(8)
+        fx.repl(a, "/group post $gid admins")
+        fx.repl(a, "/group comments $gid on")
+        fx.repl(a, "/group reactions $gid some 👍 🔥")
+        fx.repl(a, "/group welcome $gid hello")
+        val s = a.groupSettings(a.groups.all().single().groupId)!!
+        assertTrue(s.commentsActive)
+        assertEquals(listOf("👍", "🔥"), s.allowedReactions)
+        assertEquals("hello", s.welcome)
+        assertTrue(fx.repl(a, "/group send $gid the post").any { it.contains("sent to") })
+        val post = a.messages.messages(a.groups.all().single().groupId).single { it.commentOn == null }
+        assertTrue(fx.repl(a, "/group comment $gid ${post.id.take(8)} first").any { it.contains("SENT") })
+        assertTrue(fx.repl(a, "/group react $gid ${post.id.take(8)} 😂").any { it.contains("NOT SENT") })
+        assertTrue(fx.repl(a, "/group history $gid").any { it.contains("comment-on:${post.id.take(8)}") })
+        assertTrue(fx.repl(a, "/group info $gid").any { it.contains("comments=true (active=true)") })
     }
 
     @Test

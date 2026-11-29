@@ -16,12 +16,13 @@ class SleepInhibitorTest {
         val mac = SleepInhibitor(os = "Mac OS X", pid = 4242).command()!!
         assertEquals(listOf("/usr/bin/caffeinate", "-d", "-i", "-w", "4242"), mac)
 
-        val linux = SleepInhibitor(os = "Linux", pid = 1).command()!!
+        val linux = SleepInhibitor(os = "Linux", pid = 1, desktop = "XFCE").command()!!
         assertEquals("systemd-inhibit", linux.first())
         assertTrue(linux.contains("--what=idle:sleep"))
 
         val win = SleepInhibitor(os = "Windows 11", pid = 777).command()!!
-        assertEquals("powershell.exe", win.first())
+        // By absolute path on a real Windows host (eeadaabd), bare name elsewhere.
+        assertTrue(win.first(), win.first().lowercase().endsWith("powershell.exe"))
         val script = win.last()
         assertTrue("ES_CONTINUOUS|ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED", script.contains("0x80000003"))
         assertTrue("exits with us", script.contains("Get-Process -Id 777"))
@@ -75,9 +76,28 @@ class SleepInhibitorTest {
     fun `linux cameras are the video nodes, in numeric order, named from sysfs when it can`() {
         val dev = Files.createTempDirectory("dev").toFile()
         listOf("video10", "video2", "video0", "vhci", "videoX").forEach { File(dev, it).createNewFile() }
-        val cams = CallDevices.linuxCameras(dev).map { File(it.first).name }
+        val noSysfs = File(dev, "no-sysfs")
+        val cams = CallDevices.linuxCameras(dev, noSysfs).map { File(it.first).name }
         assertEquals(listOf("video0", "video2", "video10"), cams)
         dev.deleteRecursively()
+    }
+
+    /** __V4L2_METADATA_NODES_2026_11_21__ a UVC webcam's metadata node (sysfs index 1) is not a camera. */
+    @Test
+    fun `linux cameras skip the metadata node every UVC webcam adds`() {
+        val dev = Files.createTempDirectory("dev").toFile()
+        val sys = Files.createTempDirectory("sys").toFile()
+        listOf("video0", "video1", "video2", "video3", "video4").forEach { File(dev, it).createNewFile() }
+        fun node(n: String, name: String, index: String?) {
+            File(sys, n).mkdirs(); File(sys, "$n/name").writeText("$name\n"); index?.let { File(sys, "$n/index").writeText("$it\n") }
+        }
+        node("video0", "Integrated Camera", "0"); node("video1", "Integrated Camera", "1")
+        node("video2", "USB Cam", "0"); node("video3", "USB Cam", "1")
+        node("video4", "OBS Virtual Camera", null)
+        val cams = CallDevices.linuxCameras(dev, sys)
+        assertEquals(listOf("video0", "video2", "video4"), cams.map { File(it.first).name })
+        assertEquals("Integrated Camera (video0)", cams[0].second)
+        dev.deleteRecursively(); sys.deleteRecursively()
     }
 
     @Test
@@ -94,5 +114,18 @@ class SleepInhibitorTest {
         assertTrue("New-Item -Force recreates the Run key and drops other programs", !script.contains("New-Item"))
         val line = LoginItem.windowsCommandLine(listOf("C:\\Users\\Jean Dupont\\AppData\\Local\\OSHI\\OSHI.exe", "--hidden"))
         assertEquals("\"C:\\Users\\Jean Dupont\\AppData\\Local\\OSHI\\OSHI.exe\" --hidden", line)
+    }
+
+    /** __GNOME_IGNORES_LOGIND_IDLE_2026_11_21__ GNOME's own inhibitor where GNOME runs, logind elsewhere. */
+    @Test
+    fun `GNOME gets gnome-session-inhibit, other desktops systemd-inhibit`() {
+        val gnome = SleepInhibitor(os = "Linux", pid = 9, desktop = "ubuntu:GNOME", which = { "/usr/bin/$it" }).command()!!
+        assertEquals("/usr/bin/gnome-session-inhibit", gnome[0])
+        assertTrue(gnome.containsAll(listOf("--inhibit", "idle:suspend")))
+        assertTrue(gnome.last().contains("kill -0 9"))
+        val kde = SleepInhibitor(os = "Linux", pid = 9, desktop = "KDE", which = { "/usr/bin/$it" }).command()!!
+        assertEquals("systemd-inhibit", kde[0])
+        val noTool = SleepInhibitor(os = "Linux", pid = 9, desktop = "GNOME", which = { null }).command()!!
+        assertEquals("systemd-inhibit", noTool[0])
     }
 }

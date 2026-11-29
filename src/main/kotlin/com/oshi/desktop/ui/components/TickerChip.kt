@@ -53,7 +53,18 @@ import kotlinx.coroutines.withContext
  *  - Nothing is sent: the message on the wire stays plain text.
  */
 @Composable
-fun TickerChip(match: TickerLinks.Match, messageId: String?, tint: Color = OshiTheme.brand, ink: Color = Ink.strong) {
+fun TickerChip(
+    match: TickerLinks.Match,
+    messageId: String?,
+    tint: Color = OshiTheme.brand,
+    ink: Color = Ink.strong,
+    /**
+     * __TICKER_RECEIPT_BEACON_2026_11_20__ false for a RECEIVED message: the quote is fetched
+     * only when the person taps. Otherwise any contact could make this machine contact Yahoo
+     * the moment a message is displayed — the person's IP to a third party, timed to receipt.
+     */
+    autoFetch: Boolean = true,
+) {
     val frozen = remember(messageId, match.symbol) {
         messageId?.let { TickerQuoteSnapshots.shared.snapshot(it, match.symbol)?.quote }
     }
@@ -63,6 +74,7 @@ fun TickerChip(match: TickerLinks.Match, messageId: String?, tint: Color = OshiT
 
     LaunchedEffect(match.symbol, frozen, attempt) {
         if (frozen != null) return@LaunchedEffect
+        if (!autoFetch && attempt == 0 && quote == null) return@LaunchedEffect
         val q = withContext(Dispatchers.IO) { TickerQuoteCache.get(match.symbol) }
         if (q != null) {
             quote = q
@@ -92,6 +104,7 @@ fun TickerChip(match: TickerLinks.Match, messageId: String?, tint: Color = OshiT
                 Text(loaded.formattedPrice(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
                 Text(loaded.formattedChange(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (loaded.isUp) UP else DOWN, maxLines = 1)
             }
+            !autoFetch && attempt == 0 -> Text(t("ticker.tap_for_price"), fontSize = 12.sp, color = Ink.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             failed -> Text(t("quote.unavailable"), fontSize = 12.sp, color = Ink.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             else -> Text("…", fontSize = 12.sp, color = Ink.soft)
         }
@@ -110,6 +123,8 @@ fun TickerChipsForText(
     ink: Color = Ink.strong,
     /** __MENTIONS_2026_09_23__ ranges owned by a person mention; a ticker overlapping one is dropped. */
     exclude: List<IntRange> = emptyList(),
+    /** __TICKER_RECEIPT_BEACON_2026_11_20__ see [TickerChip]. */
+    autoFetch: Boolean = true,
 ) {
     if (!text.contains('@')) return
     val matches = remember(text, exclude) {
@@ -119,7 +134,7 @@ fun TickerChipsForText(
     }
     if (matches.isEmpty()) return
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        matches.forEach { TickerChip(it, messageId, tint, ink) }
+        matches.forEach { TickerChip(it, messageId, tint, ink, autoFetch) }
     }
 }
 
@@ -153,7 +168,7 @@ private fun openInBrowser(url: String) {
         } else {
             val cmd = when {
                 com.oshi.desktop.store.DesktopPaths.isMac -> listOf("open", url)
-                com.oshi.desktop.store.DesktopPaths.isWindows -> listOf("rundll32", "url.dll,FileProtocolHandler", url)
+                com.oshi.desktop.store.DesktopPaths.isWindows -> listOf(com.oshi.desktop.store.WindowsTools.RUNDLL32, "url.dll,FileProtocolHandler", url)
                 else -> listOf("xdg-open", url)
             }
             ProcessBuilder(cmd).start()

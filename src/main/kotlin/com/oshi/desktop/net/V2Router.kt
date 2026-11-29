@@ -915,6 +915,12 @@ class V2Router(
     /** Consume the cached bundle, or fetch a fresh one. A bundle is never reused: its OPK is spent. */
     private fun takeBundle(peer: String) = bundleCache.remove(peer) ?: keys.fetchBundle(peer)
 
+    /**
+     * __GROUP_FANOUT_2026_11_24__ The last relay POST of this router still ended on a 429 after the
+     * whole [RateLimitBackoff] budget. Read by the group fan-out right after a failed [sendText].
+     */
+    val lastSendRateLimited: Boolean get() = messages.lastSendRateLimited
+
     companion object {
         private val EMPTY = ByteArray(0)
         const val OPK_TARGET = 20

@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Gunakan akaun telefon anda",
+  "desktop.switch.body": "Sudah menggunakan OSHI pada telefon? Gunakan akaun yang sama di sini: alamat yang sama, kenalan yang sama. Akaun semasa komputer ini tidak dipadamkan, ia disimpan dalam folder sandaran.",
+  "desktop.switch.action": "Tukar ke akaun telefon saya",
+  "desktop.switch.confirm": "OSHI akan ditutup. Buka semula, kemudian tampal kunci pemulihan daripada telefon anda (Tetapan → Sandarkan Kunci → Dedahkan Kunci) atau pilih tangkapan skrin kod QRnya. Tutup skrin itu untuk mengekalkan akaun ini.",
+  "desktop.switch.confirm.action": "Tutup OSHI dan tukar"
+}

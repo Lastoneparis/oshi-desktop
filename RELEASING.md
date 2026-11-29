@@ -70,6 +70,28 @@ server, swaps them in with `mv`, rewrites the SHA-256 table, version and size on
 page (server + `ServerVPS/Site_oshi` copy), and checks the links. Then commit the
 `ServerVPS/Site_oshi` changes.
 
+## 5. The in-app updater's manifest (done by step 4)
+
+Since the release after 1.6.0, Windows and Linux builds check
+`https://oshi-messenger.com/downloads/desktop-latest.json` 30 s after start and every 12 h, and offer
+"Update now / Later". The app trusts that file only if `desktop-latest.json.sig` is a valid **Ed25519**
+signature by the key compiled into `src/main/kotlin/com/oshi/desktop/update/UpdateSignature.kt`
+(fingerprint `sha256:3ca41309…0857`). The manifest carries each installer's versioned URL, size and
+SHA-256; a download that does not match is deleted and never run.
+
+- **Private key**: `~/.oshi-release/desktop-update-ed25519.key` on the release Mac, mode 600, in NO
+  repository. Back it up offline. Lost = no in-app update can ever be offered to installed apps again
+  (they need a manual reinstall). Leaked = rotate it in a release signed by the old key, at once.
+- `publish_website.sh` step 6 runs `release/sign_update_manifest.sh <tag> --dir <work> --upload`
+  automatically. Add release notes with `NOTES=notes.json` (`"text"` or `{"en": "...", "fr": "..."}`).
+- Standalone (e.g. for a release already live): `release/sign_update_manifest.sh v1.6.0` (dry run),
+  then `… --upload`. It re-hashes the files the server serves and refuses on any mismatch.
+- The app only prompts when the manifest's version is HIGHER than its own. 1.6.0 and earlier have
+  no updater: their users get the prompt only from the release after the first one that ships it.
+- Testing: run the app with BOTH `OSHI_UPDATE_MANIFEST_URL` and `OSHI_UPDATE_PUBKEY` (a test key from
+  `update_manifest.py keygen --key <tmp>`); a URL alone is ignored. `OSHI_UPDATE_FIRST_CHECK_SECONDS`
+  shortens the first delay.
+
 ## Permissions (Claude Code)
 
 In **auto mode**, Claude Code's safety check refuses steps 2–4: publishing code to a public

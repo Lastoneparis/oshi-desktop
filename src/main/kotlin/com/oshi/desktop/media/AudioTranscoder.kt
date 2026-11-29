@@ -197,7 +197,7 @@ data class TranscodeTool(
             binary = "ffmpeg",
             encodeArgs = { src, dst ->
                 listOf(
-                    "ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", src.absolutePath,
+                    "ffmpeg", "-nostdin", "-y", "-loglevel", "error", *FfmpegInputPolicy.CLI_INPUT_ARGS, "-i", src.absolutePath,
                     "-vn",
                     "-ac", VoiceNoteFormat.CHANNELS.toString(),
                     "-ar", VoiceNoteFormat.SAMPLE_RATE.toString(),
@@ -208,7 +208,7 @@ data class TranscodeTool(
             },
             decodeArgs = { src, dst ->
                 listOf(
-                    "ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", src.absolutePath,
+                    "ffmpeg", "-nostdin", "-y", "-loglevel", "error", *FfmpegInputPolicy.CLI_INPUT_ARGS, "-i", src.absolutePath,
                     "-vn", "-c:a", "pcm_s16le", "-f", "wav", dst.absolutePath,
                 )
             },

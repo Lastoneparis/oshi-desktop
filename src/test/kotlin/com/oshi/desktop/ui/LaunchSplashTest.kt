@@ -54,8 +54,11 @@ class LaunchSplashTest {
     /** __OLED_SPLASH_2026_11_16__ The card follows the chosen theme; black + glass rim in OLED. */
     @Test
     fun `splash ground follows the chosen theme`() {
-        val light = LaunchSplash.Ground.of(Appearance(ThemeMode.LIGHT), systemDark = true)
+        val light = LaunchSplash.Ground.of(Appearance(ThemeMode.LIGHT, glass = false), systemDark = true)
         assertEquals(java.awt.Color(255, 255, 255), light.fill)
+        // __GLASS_ALL_THEMES__ Light glass (opt-in): its pale ground and its glass rim.
+        val lightGlass = LaunchSplash.Ground.of(Appearance(ThemeMode.LIGHT, glass = true), systemDark = true)
+        assertEquals(java.awt.Color(0xEF, 0xEE, 0xF5), lightGlass.fill)
         val dark = LaunchSplash.Ground.of(Appearance(ThemeMode.DARK, oledBlack = false), systemDark = false)
         assertEquals(java.awt.Color(0x1C, 0x1C, 0x1E), dark.fill)
         val oled = LaunchSplash.Ground.of(Appearance(ThemeMode.DARK, oledBlack = true), systemDark = false)
@@ -65,7 +68,7 @@ class LaunchSplashTest {
         assertTrue(top.alpha > bottom.alpha)
         // System follows the OS; OLED only applies when that resolves to dark.
         assertEquals(java.awt.Color(0, 0, 0), LaunchSplash.Ground.of(Appearance(ThemeMode.SYSTEM, oledBlack = true), systemDark = true).fill)
-        assertEquals(java.awt.Color(255, 255, 255), LaunchSplash.Ground.of(Appearance(ThemeMode.SYSTEM, oledBlack = true), systemDark = false).fill)
+        assertEquals(java.awt.Color(255, 255, 255), LaunchSplash.Ground.of(Appearance(ThemeMode.SYSTEM, oledBlack = true, glass = false), systemDark = false).fill)
     }
 
     /**

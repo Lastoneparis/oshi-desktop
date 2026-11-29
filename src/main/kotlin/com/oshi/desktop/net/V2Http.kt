@@ -56,12 +56,14 @@ class V2Http(
     private val cover: () -> Boolean = DesktopCover::isEnabled,
     /**
      * __RELAY_FALLBACK_2026_11_19__ OSHI's blocked-host fallback relay ([RelayFallback]), used
-     * only while the privacy relay is OFF. Null = feature off.
+     * only while the privacy relay is OFF, tried in order (__RELAY_LIST_CH1_2026_11_19__).
+     * Empty = feature off.
      */
-    private val fallback: () -> DesktopOhttpTransport? = RelayFallback::transport,
+    private val fallback: () -> List<DesktopOhttpTransport> = RelayFallback::transports,
 ) {
 
-    data class Response(val code: Int, val body: String) {
+    /** [retryAfter]: the `Retry-After` header when the path that carried it exposes it (__GROUP_FANOUT_2026_11_24__). */
+    data class Response(val code: Int, val body: String, val retryAfter: String? = null) {
         val isSuccess: Boolean get() = code in 200..299
 
         /**
@@ -108,6 +110,16 @@ class V2Http(
 
     fun get(path: String, query: String? = null, withUserHeader: Boolean = false, device: Boolean = false): Response =
         request("GET", path, query, bodyToHash = EMPTY, body = null, withUserHeader = withUserHeader, device = device)
+
+    /**
+     * __GROUP_INFO_SETTINGS_2026_11_20__ An UNSIGNED GET (GROUP_INFO_SETTINGS_SPEC §4.2: the public
+     * handle lookup). Signing it would hand the server the identity of whoever looks a group up;
+     * the route is public and needs none. Same routing (privacy relay, cover, fallback) as the rest.
+     */
+    fun unsignedGet(path: String): Response {
+        val r = send("GET", baseUrl + path, emptyMap(), null, null, readTimeout)
+        return Response(r.code, if (r.failure != null) r.why else String(r.body, Charsets.UTF_8))
+    }
 
     /** @param json the EXACT bytes to send; they are also the bytes hashed. */
     fun postJson(path: String, json: ByteArray, withUserHeader: Boolean = false, device: Boolean = false): Response =
@@ -157,7 +169,7 @@ class V2Http(
         // __OHTTP_DESKTOP_2026_11_10__ THE choke point. Headers above were signed over the
         // inner method/path/body exactly as for a direct send; they ride inside the BHTTP.
         val r = send(method, url, headers, contentType, body, readTimeout)
-        return Response(r.code, if (r.failure != null) r.why else String(r.body, Charsets.UTF_8))
+        return Response(r.code, if (r.failure != null) r.why else String(r.body, Charsets.UTF_8), r.retryAfter)
     }
 
     /**
@@ -203,7 +215,7 @@ class V2Http(
     }
 
     /** One answered (or failed: code -1, [failure] set) exchange, whatever path carried it. */
-    class Raw(val code: Int, val body: ByteArray, val contentRange: String?, val failure: IOException? = null, val why: String = "") {
+    class Raw(val code: Int, val body: ByteArray, val contentRange: String?, val failure: IOException? = null, val why: String = "", val retryAfter: String? = null) {
         val isSuccess: Boolean get() = code in 200..299
     }
 
@@ -236,20 +248,39 @@ class V2Http(
             }
             return coverOrDirectRaw(method, uri, headers, contentType, body, timeout)
         }
-        val fb = try { fallback() } catch (_: Exception) { null }
-        if (fb == null || !DesktopOhttp.isEligible(uri, fb)) return coverOrDirectRaw(method, uri, headers, contentType, body, timeout)
-        if (RelayFallback.active()) {
-            return try { viaOhttp(fb, method, uri, headers, contentType, body, timeout, fresh = true) }
-            catch (e: IOException) { RelayFallback.onRelayFailure(e); Raw(-1, ByteArray(0), null, e, "relay fallback: ${e.javaClass.simpleName}: ${e.message}") }
-        }
+        val relays = try { fallback() } catch (_: Exception) { emptyList() }
+        if (relays.isEmpty() || !DesktopOhttp.isEligible(uri, relays[0])) return coverOrDirectRaw(method, uri, headers, contentType, body, timeout)
+        if (RelayFallback.active()) return viaRelays(relays, method, uri, headers, contentType, body, timeout, null)
         val direct = coverOrDirectRaw(method, uri, headers, contentType, body, timeout)
         val failure = direct.failure ?: run { RelayFallback.onDirectSuccess(); return direct }
         if (!RelayFallback.onDirectFailure(failure)) return direct
-        return try { viaOhttp(fb, method, uri, headers, contentType, body, timeout, fresh = true) }
-        catch (e: IOException) {
-            RelayFallback.onRelayFailure(e); e.addSuppressed(failure)
-            Raw(-1, ByteArray(0), null, e, "relay fallback: ${e.javaClass.simpleName}: ${e.message}")
+        return viaRelays(relays, method, uri, headers, contentType, body, timeout, failure)
+    }
+
+    /**
+     * __RELAY_LIST_CH1_2026_11_19__ Try [relays] in order, each once; the first that answers
+     * becomes preferred. A gateway key mismatch is the same behind every relay: not retried.
+     */
+    private fun viaRelays(
+        relays: List<DesktopOhttpTransport>, method: String, uri: URI, headers: Map<String, String>,
+        contentType: String?, body: ByteArray?, timeout: Duration, directFailure: Throwable?,
+    ): Raw {
+        var last: IOException? = null
+        for (t in relays) {
+            try {
+                val r = viaOhttp(t, method, uri, headers, contentType, body, timeout, fresh = true)
+                RelayFallback.onRelaySuccess(t)
+                return r
+            } catch (e: IOException) {
+                last?.let { e.addSuppressed(it) }
+                last = e
+                if (e.javaClass.simpleName == "KeyMismatchException") break
+            }
         }
+        val e = last!!
+        RelayFallback.onRelayFailure(e)
+        directFailure?.let { e.addSuppressed(it) }
+        return Raw(-1, ByteArray(0), null, e, "relay fallback: ${e.javaClass.simpleName}: ${e.message}")
     }
 
     private fun viaOhttp(
@@ -262,8 +293,11 @@ class V2Http(
         val short = fresh && DesktopCover.ShortConnections.active()
         val client = if (short) DesktopCover.ShortConnections.freshClient(http) else http
         try {
+            val sentAt = System.currentTimeMillis()
             val inner = DesktopOhttp.exchange(client, t, method, uri, all, body, timeout)
-            return Raw(inner.status, inner.body, inner.header("content-range"))
+            // The INNER (sealed) response's Date — the OSHI server's, never the relay's.
+            ServerClock.observeHeader(inner.header("date"), sentAt, System.currentTimeMillis())
+            return Raw(inner.status, inner.body, inner.header("content-range"), retryAfter = inner.header("retry-after"))
         } catch (e: IOException) {
             if (fresh) DesktopCover.ShortConnections.onFailure(e)
             throw e
@@ -299,8 +333,12 @@ class V2Http(
         val client = if (short) DesktopCover.ShortConnections.freshClient(http) else http
         if (short) builder.version(HttpClient.Version.HTTP_1_1)
         return try {
+            val sentAt = System.currentTimeMillis()
             val resp = NetClients.sendBounded(client, builder.build(), MAX_DIRECT_RESPONSE, timeout, "Response too large")
-            Raw(resp.statusCode(), resp.body() ?: ByteArray(0), resp.headers().firstValue("Content-Range").orElse(null))
+            // __CALL_CLOCK_SKEW_DESKTOP_2026_11_21__ learn server − local (see ServerClock).
+            ServerClock.observeHeader(resp.headers().firstValue("date").orElse(null), sentAt, System.currentTimeMillis())
+            Raw(resp.statusCode(), resp.body() ?: ByteArray(0), resp.headers().firstValue("Content-Range").orElse(null),
+                retryAfter = resp.headers().firstValue("Retry-After").orElse(null))
         } catch (e: IOException) {
             // A transport failure and an HTTP error must not look the same to a caller
             // that decides whether to fall back to another path — but neither may throw

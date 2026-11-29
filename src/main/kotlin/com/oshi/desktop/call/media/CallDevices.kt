@@ -33,17 +33,49 @@ import javax.sound.sampled.TargetDataLine
  * data: they must never ride device sync or an export.
  */
 object CallDevices {
-    private val prefs: Preferences? = runCatching { Preferences.userRoot().node("com/oshi/desktop/call-devices") }.getOrNull()
+    private const val ROOT_NODE = "com/oshi/desktop/call-devices"
 
-    @Volatile var microphone: String? = load("microphone")
-        set(value) { field = value; save("microphone", value) }
+    /**
+     * __CALL_DEVICES_PER_PROFILE_2026_11_21__ Which preferences node THIS process reads.
+     *
+     * Until 1.6.0 every profile on a machine — the default data directory and every
+     * `--home`/`OSHI_HOME` profile — shared ONE node, so a throwaway or second profile that
+     * picked "Robot" as its default voice effect changed it for the real account too (found
+     * live on 21/11: a QA profile left the user's default effect on Robot).
+     *
+     * The DEFAULT profile keeps the historical node, so nobody's saved choices move on
+     * update; any other profile gets a child node named after a hash of its directory.
+     */
+    @Volatile private var nodePath: String = ROOT_NODE
 
-    @Volatile var speaker: String? = load("speaker")
-        set(value) { field = value; save("speaker", value) }
+    /** Called by the launchers BEFORE the first call; [isDefaultProfile] = no `--home`, no `OSHI_HOME`. */
+    fun bindProfile(home: File, isDefaultProfile: Boolean) {
+        nodePath = nodePathFor(home, isDefaultProfile)
+    }
+
+    internal fun nodePathFor(home: File, isDefaultProfile: Boolean): String {
+        if (isDefaultProfile) return ROOT_NODE
+        val canonical = runCatching { home.canonicalPath }.getOrElse { home.absolutePath }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+        return ROOT_NODE + "/p-" + digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    internal fun currentNodePath(): String = nodePath
+
+    private fun prefs(): Preferences? = runCatching { Preferences.userRoot().node(nodePath) }.getOrNull()
+
+    var microphone: String?
+        get() = load("microphone")
+        set(value) { save("microphone", value) }
+
+    var speaker: String?
+        get() = load("speaker")
+        set(value) { save("speaker", value) }
 
     /** Camera device as the platform input takes it (`dshow` name, `/dev/videoN`); null = first. */
-    @Volatile var camera: String? = load("camera")
-        set(value) { field = value; save("camera", value) }
+    var camera: String?
+        get() = load("camera")
+        set(value) { save("camera", value) }
 
     /**
      * __CALL_VOICE_EFFECTS_2026_10_28__ The voice effect a call STARTS with — iOS's
@@ -57,18 +89,20 @@ object CallDevices {
      * Unknown or absent reads back as [CallVoiceEffects.Effect.NONE] — an effect this
      * build does not have must not silently become a different one.
      */
-    @Volatile var voiceEffect: String? = load("voiceEffect")
-        set(value) { field = value; save("voiceEffect", value) }
+    var voiceEffect: String?
+        get() = load("voiceEffect")
+        set(value) { save("voiceEffect", value) }
 
     /** The stored default, parsed. */
     fun defaultVoiceEffect(): CallVoiceEffects.Effect = CallVoiceEffects.Effect.ofWire(voiceEffect)
 
-    private fun load(key: String): String? = runCatching { prefs?.get(key, null) }.getOrNull()?.takeIf { it.isNotBlank() }
+    private fun load(key: String): String? = runCatching { prefs()?.get(key, null) }.getOrNull()?.takeIf { it.isNotBlank() }
 
     private fun save(key: String, value: String?) {
         runCatching {
-            if (value == null) prefs?.remove(key) else prefs?.put(key, value)
-            prefs?.flush()
+            val p = prefs()
+            if (value == null) p?.remove(key) else p?.put(key, value)
+            p?.flush()
         }
     }
 
@@ -174,12 +208,20 @@ object CallDevices {
         out.takeIf { p.exitValue() == 0 }
     }.getOrNull()
 
-    internal fun linuxCameras(dev: File): List<Pair<String, String>> =
+    /**
+     * __V4L2_METADATA_NODES_2026_11_21__ Every UVC webcam on a current kernel registers TWO nodes:
+     * `/dev/video0` (the picture) and `/dev/video1` (metadata, which cannot capture). Both were
+     * listed under the same name, so half the menu was a camera that fails to open. sysfs `index`
+     * is 0 for the first node of a device and >0 for its extra ones, so only index-0 nodes are
+     * offered; a node without that file (older kernels, loopback devices) is kept.
+     */
+    internal fun linuxCameras(dev: File, sysfs: File = File("/sys/class/video4linux")): List<Pair<String, String>> =
         (dev.listFiles { f -> f.name.matches(Regex("video\\d+")) } ?: emptyArray())
+            .filter { node -> readSys(sysfs, node.name, "index")?.toIntOrNull()?.let { it == 0 } ?: true }
             .sortedBy { it.name.removePrefix("video").toIntOrNull() ?: Int.MAX_VALUE }
-            .map { it.path to (readV4l2Name(it.name) ?: it.path) }
+            .map { it.path to (readSys(sysfs, it.name, "name")?.let { n -> "$n (${it.name})" } ?: it.path) }
 
-    private fun readV4l2Name(node: String): String? = runCatching {
-        File("/sys/class/video4linux/$node/name").readText().trim().takeIf { it.isNotEmpty() }?.let { "$it ($node)" }
+    private fun readSys(sysfs: File, node: String, attr: String): String? = runCatching {
+        File(sysfs, "$node/$attr").readText().trim().takeIf { it.isNotEmpty() }
     }.getOrNull()
 }

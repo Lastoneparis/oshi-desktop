@@ -64,7 +64,7 @@ fun <T> SegmentedControl(
 ) {
     Row(
         modifier
-            .glass(OshiTheme.pill, OshiTheme.surface)
+            .glassTrack(OshiTheme.pill, OshiTheme.surface)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,

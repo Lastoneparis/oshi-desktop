@@ -607,7 +607,10 @@ class CallStateMachine(
 
         // 2. STALE. Off the header inside the AEAD, never off the envelope — see
         //    CallSignalEnvelope's epoch note and the shipped Android bug it describes.
-        if (CallPacket.isStale(packet, nowMs)) {
+        //    __CALL_CLOCK_SKEW_DESKTOP_2026_11_21__ judged on the SERVER's clock when this
+        //    PC is >= 5 s off: a PC running a minute fast used to drop every offer as stale.
+        //    Same windows (30 s offer / 60 s terminal); a healthy clock is unchanged.
+        if (CallPacket.isStale(packet, com.oshi.desktop.net.ServerClock.nowMs(nowMs))) {
             return CallDecision(state, refusal = CallRefusal.STALE)
         }
 
@@ -615,7 +618,7 @@ class CallStateMachine(
         pruneEnded(nowMs)
         val correlated = envelopeCallId?.takeIf { it.isNotEmpty() }
             ?: if (packet.type.isOffer) CallOffer.peekCallId(packet.payload) else null
-        if (correlated != null && endedCalls.containsKey(correlated)) {
+        if (correlated != null && endedCalls.containsKey(normCallId(correlated))) {
             return CallDecision(state, refusal = CallRefusal.RECENTLY_ENDED)
         }
 
@@ -716,7 +719,7 @@ class CallStateMachine(
             return CallDecision(state, refusal = CallRefusal.WRONG_STATE)
         }
         if (!isCurrentPeer(from)) return CallDecision(state, refusal = CallRefusal.FOREIGN_CALL)
-        if (correlated != null && callId != null && correlated != callId) {
+        if (correlated != null && callId != null && !sameCallId(correlated, callId)) {
             return CallDecision(state, refusal = CallRefusal.FOREIGN_CALL)
         }
         val last = lastAcceptAtMs
@@ -743,7 +746,7 @@ class CallStateMachine(
      */
     private fun onDecline(from: String, nowMs: Long, correlated: String?): CallDecision {
         if (!isCurrentPeer(from)) return CallDecision(state, refusal = CallRefusal.FOREIGN_CALL)
-        if (correlated != null && callId != null && correlated != callId) {
+        if (correlated != null && callId != null && !sameCallId(correlated, callId)) {
             return CallDecision(state, refusal = CallRefusal.FOREIGN_CALL)
         }
         // A decline is only meaningful for a call we are PLACING and that is not yet up.
@@ -775,7 +778,7 @@ class CallStateMachine(
             return CallDecision(state, refusal = CallRefusal.WRONG_STATE)
         }
         if (!isCurrentPeer(from)) return CallDecision(state, refusal = CallRefusal.FOREIGN_CALL)
-        if (correlated != null && callId != null && correlated != callId) {
+        if (correlated != null && callId != null && !sameCallId(correlated, callId)) {
             return CallDecision(state, refusal = CallRefusal.FOREIGN_CALL)
         }
 
@@ -814,7 +817,7 @@ class CallStateMachine(
         if (state != CallState.RINGING || isOutgoing) {
             return CallDecision(state, refusal = CallRefusal.WRONG_STATE)
         }
-        if (correlated != null && callId != null && correlated != callId) {
+        if (correlated != null && callId != null && !sameCallId(correlated, callId)) {
             return CallDecision(state, refusal = CallRefusal.FOREIGN_CALL)
         }
         val actions = mutableListOf<CallAction>(CallAction.StopRinging)
@@ -914,7 +917,7 @@ class CallStateMachine(
         if (state == CallState.IN_CALL) actions.add(CallAction.StopMedia)
         if (p != null && id != null) {
             actions.add(CallAction.Log(p, id, reason, connected))
-            endedCalls[id] = nowMs
+            endedCalls[normCallId(id)] = nowMs
         }
         enter(CallState.ENDED, nowMs)
     }
@@ -979,6 +982,18 @@ class CallStateMachine(
     }
 
     companion object {
+        /**
+         * __CROSS_CALL_GUARD_DESKTOP_2026_11_21__ One spelling of a callId for comparison:
+         * NUL- and whitespace-trimmed, lower case. iOS writes `UUID().uuidString` (upper
+         * case), Android lower case, and a fixed-width field may carry NUL padding; the
+         * same call must never read as a foreign one (nor a foreign one as ours).
+         */
+        fun normCallId(id: String): String = id.trim { it == '\u0000' || it.isWhitespace() }.lowercase()
+
+        /** True when [a] and [b] name the same call (see [normCallId]). Null never matches. */
+        fun sameCallId(a: String?, b: String?): Boolean =
+            a != null && b != null && normCallId(a) == normCallId(b)
+
         /** iOS's `seenOfferSignatures` cap (`VoiceCallManager.swift:6172-6182`). */
         const val MAX_SEEN_OFFERS = 32
 

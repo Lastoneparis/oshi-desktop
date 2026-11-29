@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "使用手机上的账户",
+  "desktop.switch.body": "已经在手机上使用 OSHI？在这里使用同一个账户：相同的地址，相同的联系人。这台电脑当前的账户不会被删除，而是保存在一个备份文件夹中。",
+  "desktop.switch.action": "切换到我手机上的账户",
+  "desktop.switch.confirm": "OSHI 将关闭。请重新打开，然后粘贴手机上的恢复密钥（设置 → 备份密钥 → 显示密钥），或选择其二维码的截图。关闭该界面即可保留此账户。",
+  "desktop.switch.confirm.action": "关闭 OSHI 并切换"
+}

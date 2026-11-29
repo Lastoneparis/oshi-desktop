@@ -20,7 +20,12 @@ import java.io.File
  * Pinned order is the order of pinning (oldest pin first), like Android: the newest pin goes
  * to the bottom of the pinned block, so pinning one more chat never reshuffles the others.
  */
-class ConversationPreferences(private val file: File) {
+class ConversationPreferences(
+    private val file: File,
+    /** __SOCIAL_GRAPH_LEAK_AT_REST_2026_11_20__ seals the file; null = plaintext (tests). */
+    private val atRestKey: ByteArray? = null,
+) {
+    private var writable = true
 
     private val lock = Any()
     private var loaded = false
@@ -54,21 +59,24 @@ class ConversationPreferences(private val file: File) {
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
+        val loaded = SealedSmallJson.load(file, atRestKey, LocalDataKeys.CONVERSATION_PREFS)
+        writable = loaded.writable
         try {
-            if (!file.isFile) return
-            val o = JSONObject(file.readText(Charsets.UTF_8))
+            val o = JSONObject(loaded.json ?: return)
             o.optJSONArray(KEY_PINNED)?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(pinned::add) }
             o.optJSONArray(KEY_MUTED)?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(muted::add) }
+            if (loaded.needsMigration) save()
         } catch (_: Exception) {
             pinned.clear(); muted.clear()
         }
     }
 
     private fun save() {
+        if (!writable) return
         val o = JSONObject()
             .put(KEY_PINNED, JSONArray(pinned.toList()))
             .put(KEY_MUTED, JSONArray(muted.toList()))
-        AtomicFile.write(file, o.toString().toByteArray(Charsets.UTF_8))
+        runCatching { SealedSmallJson.save(file, atRestKey, LocalDataKeys.CONVERSATION_PREFS, o.toString()) }
     }
 
     companion object {

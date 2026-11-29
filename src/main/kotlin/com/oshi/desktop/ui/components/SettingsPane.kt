@@ -69,6 +69,8 @@ enum class SettingsSection(val icon: SettingsIcon, val group: Int) {
     BACKUP(SettingsIcon.ARCHIVE, 1),
     ACCOUNT(SettingsIcon.KEY, 1),
     TOOLS(SettingsIcon.ANTENNA, 2),
+    /** __DESKTOP_BOT_COMMANDS_2026_11_24__ the bots this account owns, and their `/` commands. */
+    BOTS(SettingsIcon.BOT, 2),
     NOT_ON_DESKTOP(SettingsIcon.LAPTOP_OFF, 2),
     /** __DESKTOP_HELP_2027__ questions and answers, support links. */
     HELP(SettingsIcon.HELP, 2),
@@ -87,6 +89,7 @@ enum class SettingsSection(val icon: SettingsIcon, val group: Int) {
         BACKUP -> t("desktop.settings.section.backup")
         ACCOUNT -> t("desktop.settings.section.account")
         TOOLS -> t("desktop.settings.section.tools")
+        BOTS -> t("bot.management_title")
         NOT_ON_DESKTOP -> t("desktop.settings.section.notOnDesktop")
         HELP -> t("settings.help.title")
         ABOUT -> t("settings.about.title")
@@ -105,6 +108,7 @@ enum class SettingsSection(val icon: SettingsIcon, val group: Int) {
         BACKUP -> t("desktop.settings.backup.subtitle")
         ACCOUNT -> t("desktop.settings.account.subtitle")
         TOOLS -> t("desktop.settings.tools.subtitle")
+        BOTS -> t("bot.empty_desc")
         NOT_ON_DESKTOP -> t("desktop.settings.notOnDesktop.subtitle")
         HELP -> t("pc.help.subtitle")
         ABOUT -> t("settings.about.tagline")
@@ -129,6 +133,16 @@ class SettingsSlots(
     /** The recovery key, or null when this machine cannot export one. Called on demand. */
     val recoveryKey: () -> String? = { null },
     val version: String = "",
+    /** __DESKTOP_AUTO_UPDATE_2026_11_21__ "Check for updates" (Windows/Linux only). */
+    val updates: @Composable () -> Unit = {},
+    /** __DESKTOP_BOT_COMMANDS_2026_11_24__ Settings → Bots (needs the live client). */
+    val bots: @Composable () -> Unit = { BotsPage(emptyList(), emptyList(), BotsActions()) },
+    /**
+     * __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ Settings → Backup → "Use your phone's account":
+     * marks the profile for the switch and quits ([com.oshi.desktop.store.AccountSwitch]).
+     * Null hides the card (this computer already holds the phone's account).
+     */
+    val switchToPhoneAccount: (() -> Unit)? = null,
 )
 
 class SettingsActions(
@@ -301,6 +315,7 @@ private fun SettingsContent(section: SettingsSection, state: ShellState, slots: 
                 SettingsSection.BACKUP -> BackupPage(state, slots, actions)
                 SettingsSection.ACCOUNT -> AccountSettingsContent(state, actions)
                 SettingsSection.TOOLS -> ToolsPage(actions)
+                SettingsSection.BOTS -> slots.bots()
                 SettingsSection.NOT_ON_DESKTOP -> NotOnDesktopPage()
                 SettingsSection.HELP -> HelpPage(actions.onOpenUrl, initiallyOpen = HelpNavigation.open)
                 SettingsSection.ABOUT -> AboutPage(slots, actions)
@@ -443,6 +458,15 @@ fun AppearanceSettingsContent() {
             t("settings.appearance.oledBlack.description"),
             checked = appearance.oledBlack,
         ) { AppearanceSettings.setOledBlack(it) }
+        Hairline()
+        // __GLASS_ALL_THEMES__ Light, Dark and Extra dark alike; the switch shows what the
+        // current look draws (its default until touched).
+        SettingsToggleRow(
+            SettingsIcon.APPEARANCE,
+            t("appearance_glass_effect"),
+            t("appearance_glass_effect_footer"),
+            checked = appearance.glassOn(OshiTheme.systemDark),
+        ) { AppearanceSettings.setGlass(it) }
     }
 
     LanguageCard()
@@ -652,8 +676,9 @@ private fun NotificationsPage() {
         SettingsToggleRow(
             SettingsIcon.EYE,
             t("desktop.notifications.preview"),
-            t("settings.notifications.preview.footer"),
-            checked = values.preview,
+            if (com.oshi.desktop.store.StrictMode.enabled) t("desktop.strict.forced.off") else t("settings.notifications.preview.footer"),
+            checked = com.oshi.desktop.store.StrictMode.notificationPreview(values.preview),
+            enabled = !com.oshi.desktop.store.StrictMode.enabled,
         ) { want -> change(values.copy(preview = want)) }
     }
 
@@ -680,6 +705,9 @@ private fun NotificationsPage() {
 @Composable
 private fun PrivacyPage(state: ShellState, actions: SettingsActions) {
     val privacy = PrivacyPreferences.values
+    // __STRICT_MODE_2026_11_22__ the switch lives in Security; Privacy links to it, first.
+    StrictModeLinkCard()
+    val strictReceipts = com.oshi.desktop.store.StrictMode.values.let { it.enabled && it.receiptsOff }
     SettingsCard(title = t("settings.privacy.section.messages")) {
         SettingsToggleRow(
             SettingsIcon.CHECK,
@@ -691,23 +719,26 @@ private fun PrivacyPage(state: ShellState, actions: SettingsActions) {
         SettingsToggleRow(
             SettingsIcon.EYE,
             t("settings.privacy.readReceipts"),
-            t("desktop.settings.privacy.read.detail"),
-            checked = state.readReceiptsEnabled,
+            if (strictReceipts) t("desktop.strict.forced.off") else t("desktop.settings.privacy.read.detail"),
+            checked = com.oshi.desktop.store.StrictMode.readReceipts(state.readReceiptsEnabled),
+            enabled = !strictReceipts,
         ) { actions.onReadReceipts(it) }
         SettingsDivider()
         SettingsToggleRow(
             SettingsIcon.TEXT,
             t("settings.privacy.typing"),
-            null,
-            checked = state.typingIndicatorsEnabled,
+            if (strictReceipts) t("desktop.strict.forced.off") else null,
+            checked = com.oshi.desktop.store.StrictMode.typing(state.typingIndicatorsEnabled),
+            enabled = !strictReceipts,
         ) { actions.onTypingIndicators(it) }
         SettingsDivider()
         // __DESKTOP_PRIVACY_PARITY_2027__ iOS PrivacySettingsView's MESSAGES section.
         SettingsToggleRow(
             SettingsIcon.COPY,
             t("settings.privacy.blockForwardCopy"),
-            t("settings.privacy.blockForwardCopy.footer"),
-            checked = privacy.blockForwardCopy,
+            if (com.oshi.desktop.store.StrictMode.enabled) t("desktop.strict.forced.on") else t("settings.privacy.blockForwardCopy.footer"),
+            checked = privacy.blockForwardCopy || !com.oshi.desktop.store.StrictMode.copyAllowed(),
+            enabled = com.oshi.desktop.store.StrictMode.copyAllowed(),
         ) { on -> PrivacyPreferences.update { it.copy(blockForwardCopy = on) } }
     }
     // __DESKTOP_PRIVACY_PARITY_2027__ iOS VISIBILITY section: Last Seen, Profile Photo.
@@ -773,9 +804,9 @@ internal fun PrivacyRelayCard() {
         SettingsToggleRow(
             SettingsIcon.GLOBE,
             t("settings.privacy.ohttp.title"),
-            t("settings.privacy.ohttp.subtitle"),
+            if (available && com.oshi.desktop.store.StrictMode.enabled) t("desktop.strict.forced.on") else t("settings.privacy.ohttp.subtitle"),
             checked = available && enabled,
-            enabled = available,
+            enabled = available && !com.oshi.desktop.store.StrictMode.enabled,
         ) { want ->
             com.oshi.desktop.net.DesktopOhttp.setEnabled(want)
             enabled = com.oshi.desktop.net.DesktopOhttp.isEnabled()
@@ -870,6 +901,8 @@ private fun BackupPage(state: ShellState, slots: SettingsSlots, actions: Setting
         }
     }
 
+    slots.switchToPhoneAccount?.let { PhoneAccountCard(it) }
+
     SettingsCard(title = t("desktop.export.card.title"), footer = t("desktop.export.card.body")) {
         SettingsCardBody {
             SettingsButtonRow {
@@ -883,6 +916,32 @@ private fun BackupPage(state: ShellState, slots: SettingsSlots, actions: Setting
     SettingsCard {
         SettingsLinkRow(SettingsIcon.CLOCK, t("settings.calls.diaglog.title"), t("settings.calls.diaglog.subtitle")) {
             if (!state.busy) actions.onExportCallDiagnostics()
+        }
+    }
+}
+
+/**
+ * __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ "I already have OSHI on my phone": two steps, no modal
+ * dialog — the first click only says what will happen; the second writes the request and quits.
+ * The next launch sets this account aside (kept, not deleted) and opens the import screen.
+ */
+@Composable
+internal fun PhoneAccountCard(onSwitch: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    SettingsCard(title = t("desktop.switch.title"), footer = t("desktop.switch.body")) {
+        SettingsCardBody {
+            if (!confirming) {
+                SettingsButtonRow {
+                    SettingsButton(SettingsIcon.IMPORT, t("desktop.switch.action")) { confirming = true }
+                }
+            } else {
+                Text(t("desktop.switch.confirm"), style = OshiTheme.typography.bodyMedium, color = Ink.strong)
+                Spacer(Modifier.height(OshiTheme.sm))
+                SettingsButtonRow {
+                    SettingsButton(SettingsIcon.IMPORT, t("desktop.switch.confirm.action"), primary = true) { onSwitch() }
+                    SettingsButton(null, t("common.cancel")) { confirming = false }
+                }
+            }
         }
     }
 }
@@ -942,7 +1001,7 @@ private fun ToolsPage(actions: SettingsActions) {
         SettingsDivider()
         SettingsLinkRow(SettingsIcon.CLOCK, t("desktop.settings.tools.scheduled"), t("desktop.settings.tools.scheduled.detail")) { actions.onShow(Pane.SCHEDULED) }
         SettingsDivider()
-        SettingsLinkRow(SettingsIcon.ANTENNA, t("settings.section.longRange"), t("desktop.settings.tools.radio.detail")) { actions.onShow(Pane.LORA) }
+        SettingsLinkRow(SettingsIcon.ANTENNA, t("settings.section.longRange"), t("pc.radio.tool.detail")) { actions.onShow(Pane.LORA) }
         SettingsDivider()
         SettingsLinkRow(SettingsIcon.DEVICES, t("desktop.settings.tools.peers"), t("desktop.settings.tools.peers.detail")) { actions.onShow(Pane.PEERS) }
         SettingsDivider()
@@ -957,12 +1016,16 @@ private fun ToolsPage(actions: SettingsActions) {
 
 /** What the phones do that a computer cannot, each with the reason. Not "not built yet". */
 // Literal keys (not built from an id) so the catalog audit can see every one of them.
-val NOT_ON_DESKTOP: List<Triple<SettingsIcon, () -> String, () -> String>> = listOf(
+val NOT_ON_DESKTOP: List<Triple<SettingsIcon, () -> String, () -> String>> = listOfNotNull(
     Triple(SettingsIcon.NOTIFICATIONS, { t("desktop.settings.notOnDesktop.push") }, { t("desktop.settings.notOnDesktop.push.why") }),
     Triple(SettingsIcon.ANTENNA, { t("desktop.settings.notOnDesktop.bluetoothMesh") }, { t("desktop.settings.notOnDesktop.bluetoothMesh.why") }),
     Triple(SettingsIcon.ANTENNA, { t("desktop.settings.notOnDesktop.loraBluetooth") }, { t("desktop.settings.notOnDesktop.loraBluetooth.why") }),
-    Triple(SettingsIcon.GLOBE, { t("desktop.settings.notOnDesktop.location") }, { t("desktop.settings.notOnDesktop.location.why") }),
-    Triple(SettingsIcon.EYE, { t("desktop.settings.notOnDesktop.screenshots") }, { t("desktop.settings.notOnDesktop.screenshots.why") }),
+    // __DESKTOP_1_6_PARITY__ "a check-in" is no longer here: the safety check-in works on a
+    // computer, and so does sending a place picked on the map. What still cannot is LIVE.
+    Triple(SettingsIcon.GLOBE, { t("desktop.settings.notOnDesktop.liveLocation") }, { t("desktop.settings.notOnDesktop.liveLocation.why") }),
+    // __SCREEN_CAPTURE_PROTECTION_2026_11_20__ Windows has the switch now (Settings › Security).
+    if (com.oshi.desktop.store.ScreenCapturePreference.supported) null
+    else Triple(SettingsIcon.EYE, { t("desktop.settings.notOnDesktop.screenshots") }, { t("desktop.settings.notOnDesktop.screenshots.why") }),
     Triple(SettingsIcon.CLOCK, { t("desktop.settings.notOnDesktop.watch") }, { t("desktop.settings.notOnDesktop.watch.why") }),
     Triple(SettingsIcon.NOTIFICATIONS, { t("desktop.settings.notOnDesktop.callScreen") }, { t("desktop.settings.notOnDesktop.callScreen.why") }),
     Triple(SettingsIcon.TEXT, { t("desktop.settings.notOnDesktop.keyboards") }, { t("desktop.settings.notOnDesktop.keyboards.why") }),
@@ -1005,6 +1068,7 @@ private fun AboutPage(slots: SettingsSlots, actions: SettingsActions) {
             }
         }
     }
+    slots.updates()
     SettingsCard(title = t("settings.help.title")) {
         SettingsLinkRow(SettingsIcon.GLOBE, t("settings.about.website"), null) { actions.onOpenUrl("https://oshi-messenger.com") }
         SettingsDivider()

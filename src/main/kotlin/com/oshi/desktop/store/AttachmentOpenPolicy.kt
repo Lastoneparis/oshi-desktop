@@ -82,6 +82,11 @@ object AttachmentOpenPolicy {
         "xll", "xbap", "website", "msix", "msixbundle", "appx", "appxbundle", "appinstaller",
         "diagcab", "iso", "img", "vhd", "vhdx", "docm", "dotm", "xlsm", "xltm", "xlam", "pptm",
         "potm", "ppam", "sldm", "htm", "html", "xhtml", "mht", "mhtml", "svg", "hlp", "cab",
+        // __OPEN_POLICY_GAPS_2026_11_20__ Java Web Start, Python GUI/zipapp, Access
+        // (macros), shell scraps, Windows Script, VSTO add-ins, IE/ISP settings, Excel add-in,
+        // and the macOS location files Finder follows on open.
+        "jnlp", "pyw", "pyz", "pyzw", "mde", "mda", "accde", "ade", "adp", "accdr", "shs", "shb", "ws",
+        "vsto", "ins", "isp", "xla", "fileloc", "webloc", "inetloc", "action", "plugin", "kext",
     )
 
     /** Extension → the family a user would expect it to be, for the mismatch rule. */

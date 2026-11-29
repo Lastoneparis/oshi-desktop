@@ -61,7 +61,13 @@ import org.json.JSONObject
  * pin is a banner that does not appear; an exception out of the receive path would cost the
  * message that carried it.
  */
-class PinnedMessageStore(private val file: File) {
+class PinnedMessageStore(
+    private val file: File,
+    /** __SOCIAL_GRAPH_LEAK_AT_REST_2026_11_20__ seals the file; null = plaintext (tests). */
+    private val atRestKey: ByteArray? = null,
+) {
+    private var writable = true
+    private var migrateOnLoad = false
 
     private val lock = Any()
     private var loaded = false
@@ -112,8 +118,16 @@ class PinnedMessageStore(private val file: File) {
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        val text = runCatching { if (file.isFile) file.readText(Charsets.UTF_8) else null }.getOrNull()
-            ?: return
+        loadFromDisk()
+        // __SOCIAL_GRAPH_LEAK_AT_REST_2026_11_20__ a legacy plaintext file is resealed at once.
+        if (migrateOnLoad) { migrateOnLoad = false; persist() }
+    }
+
+    private fun loadFromDisk() {
+        val disk = SealedSmallJson.load(file, atRestKey, LocalDataKeys.PINNED_MESSAGES)
+        writable = disk.writable
+        migrateOnLoad = disk.needsMigration
+        val text = disk.json ?: return
         val obj = runCatching { JSONObject(text) }.getOrNull() ?: return
         for (key in obj.keys()) {
             val id = runCatching { obj.getString(key) }.getOrNull()?.takeIf { it.isNotBlank() } ?: continue
@@ -126,12 +140,9 @@ class PinnedMessageStore(private val file: File) {
         val obj = JSONObject()
         map.forEach { (k, v) -> obj.put(k, v) }
         val payload = obj.toString()
-        runCatching {
-            file.parentFile?.mkdirs()
-            // __ATOMIC_ON_WINDOWS_2026_11_19__ File.renameTo refuses to replace an existing file on
-            // Windows, so every save here fell back to a plain rewrite (torn by a crash or power cut).
-            com.oshi.desktop.store.AtomicFile.write(file, payload.toByteArray(Charsets.UTF_8))
-        }
+        if (!writable) return
+        // __ATOMIC_ON_WINDOWS_2026_11_19__ atomic replace (AtomicFile / SealedJsonFile), never renameTo.
+        runCatching { SealedSmallJson.save(file, atRestKey, LocalDataKeys.PINNED_MESSAGES, payload) }
     }
 
     companion object {

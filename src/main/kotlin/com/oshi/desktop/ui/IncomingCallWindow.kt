@@ -75,7 +75,7 @@ fun IncomingCallWindow(screen: CallScreen, onAnswer: () -> Unit, onDecline: () -
  * desktop still needs an edge, and the rim is that edge.
  */
 @Composable
-internal fun RingCard(screen: CallScreen, onAnswer: () -> Unit, onDecline: () -> Unit) = com.oshi.desktop.ui.components.ProvideLocaleDirection {
+internal fun RingCard(screen: CallScreen, onAnswer: () -> Unit, onDecline: () -> Unit) = com.oshi.desktop.ui.components.ProvideLocaleDirection { com.oshi.desktop.ui.components.ProvideDarkGround {
         Box(
             Modifier.fillMaxSize().background(OshiTheme.palette.ringCard)
                 .glass(androidx.compose.ui.graphics.RectangleShape, OshiTheme.palette.ringCard, OshiTheme.cardOutline)
@@ -99,7 +99,7 @@ internal fun RingCard(screen: CallScreen, onAnswer: () -> Unit, onDecline: () ->
                 }
             }
         }
-}
+} }
 
 @Composable
 private fun RingButton(label: String, color: Color, glyph: CallGlyph, onClick: () -> Unit) {

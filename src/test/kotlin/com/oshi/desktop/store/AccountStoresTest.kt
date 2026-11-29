@@ -109,11 +109,18 @@ class AccountStoresTest {
     }
 
     @Test
-    fun `recovery import accepts only canonical bounded mobile base64`() {
+    fun `recovery import accepts only the bounded 64-byte mobile key`() {
         val recovery = IdentityStore.exportRecoveryKey(DesktopIdentity.generate())
+        // __RECOVERY_KEY_PASTE_TOLERANCE_2026_11_29__ this test used to REFUSE the key without its
+        // "==" padding. It decodes to the same 64 bytes, so refusing it bought no safety and cost a
+        // real PC user their import (see RecoveryKeyPasteTest). Missing CHARACTERS are still refused.
+        assertEquals(
+            IdentityStore.parseRecoveryKey(recovery).userKey,
+            IdentityStore.parseRecoveryKey(recovery.trimEnd('=')).userKey,
+        )
         try {
-            IdentityStore.parseRecoveryKey(recovery.dropLast(2))
-            fail("unpadded recovery material must not be accepted as the mobile wire format")
+            IdentityStore.parseRecoveryKey(recovery.trimEnd('=').dropLast(3))
+            fail("a truncated recovery key must not import")
         } catch (_: IdentityImportException) {
             // expected
         }

@@ -1021,7 +1021,8 @@ object MediaExport {
             if (vault == null) {
                 t("desktop.media.no_key")
             } else {
-                java.awt.Desktop.getDesktop().open(vault.decryptToScratch(file))
+                // __MARK_OF_THE_WEB_2026_11_20__ the OS must know this came from someone else.
+                java.awt.Desktop.getDesktop().open(vault.decryptToScratch(file).also { com.oshi.desktop.store.DownloadMark.mark(it) })
                 null
             }
         }
@@ -1034,6 +1035,7 @@ object MediaExport {
         val vault = com.oshi.desktop.store.MediaVault.current()
             ?: return t("desktop.media.no_key")
         vault.decryptTo(file, dest)
+        com.oshi.desktop.store.DownloadMark.mark(dest)
         null
     } catch (e: Throwable) {
         t("desktop.media.save_failed", "${e.javaClass.simpleName}: ${e.message ?: t("desktop.media.no_detail")}", dest.path)

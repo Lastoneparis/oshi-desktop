@@ -164,8 +164,10 @@ class GifFeatureTest {
     }
 
     @Test
-    fun `a GIF goes out labelled gif and everything else keeps its label`() {
-        assertEquals("gif", GifWire.label(MediaType.IMAGE, "image/gif"))
+    fun `a GIF goes out labelled image and everything else keeps its label`() {
+        // __GIF_COMPAT_IOS1043_2026_11_21__ `gif` drew an empty bubble on iOS 1.0.43's
+        // label-only paths; see GifCompatIos1043Test.
+        assertEquals("image", GifWire.label(MediaType.IMAGE, "image/gif"))
         assertEquals("image", GifWire.label(MediaType.IMAGE, "image/jpeg"))
         assertEquals("document", GifWire.label(MediaType.DOCUMENT, "image/gif"))
         assertEquals("iOS's `gif` label is an image here, as on Android", MediaType.IMAGE, MediaType.fromWire("gif"))

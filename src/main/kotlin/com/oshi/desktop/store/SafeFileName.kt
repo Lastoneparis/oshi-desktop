@@ -15,7 +15,9 @@ import java.text.Normalizer
  * Callers still prefix the message id, so a name can never be `..` or collide.
  */
 object SafeFileName {
-    private val FORBIDDEN = Regex("[\\\\/:*?\"<>|\\p{Cntrl}\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]")
+    // __FILENAME_FORMAT_CHARS_2026_11_20__ + ALM (U+061C), zero-width space/joiners, line and
+    // paragraph separators and the BOM: invisible, so a name can look like another one.
+    private val FORBIDDEN = Regex("[\\\\/:*?\"<>|\\p{Cntrl}\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069\\u061C\\u200B-\\u200D\\u2028\\u2029\\uFEFF]")
     private val RESERVED = Regex("^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\\..*)?$", RegexOption.IGNORE_CASE)
 
     fun sanitize(name: String?, maxChars: Int = 120): String {

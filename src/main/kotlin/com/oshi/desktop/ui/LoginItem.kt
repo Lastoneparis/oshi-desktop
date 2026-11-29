@@ -58,8 +58,19 @@ object LoginItem {
         }
         val args = info.arguments().orElse(null)?.toList()
             ?: return windowsFallback(command)
-        return listOf(command) + args.filterNot { it == HIDDEN_FLAG } + HIDDEN_FLAG
+        return relaunchArgs(command, args)
     }
+
+    /**
+     * __AUTOSTART_KEPT_THE_LINK_2026_11_21__ Linux reports the exact argv — including the
+     * `oshi://…` link when this process was started by clicking one (x-scheme-handler/oshi runs
+     * `OSHI %u`). Registering that argv made EVERY login re-open the same invitation. Only the
+     * launcher, its flags and `--hidden` are kept.
+     */
+    internal fun relaunchArgs(command: String, args: List<String>): List<String> =
+        listOf(command) + args.filterNot {
+            it == HIDDEN_FLAG || com.oshi.desktop.store.InstanceActivation.acceptableLink(it) != null
+        } + HIDDEN_FLAG
 
     /**
      * Windows never reports a process's arguments — `ProcessHandle.Info.arguments()` is
@@ -90,7 +101,7 @@ object LoginItem {
         Os.MAC -> macPlist().isFile
         Os.LINUX -> linuxDesktop().isFile
         Os.WINDOWS -> runCatching {
-            val p = ProcessBuilder("reg", "query", WIN_RUN_KEY, "/v", WIN_VALUE).redirectErrorStream(true).start()
+            val p = ProcessBuilder(com.oshi.desktop.store.WindowsTools.REG, "query", WIN_RUN_KEY, "/v", WIN_VALUE).redirectErrorStream(true).start()
             p.inputStream.readAllBytes()
             p.waitFor() == 0
         }.getOrDefault(false)
@@ -103,7 +114,7 @@ object LoginItem {
             when (os()) {
                 Os.MAC -> macPlist().delete()
                 Os.LINUX -> linuxDesktop().delete()
-                Os.WINDOWS -> run("reg", "delete", WIN_RUN_KEY, "/v", WIN_VALUE, "/f")
+                Os.WINDOWS -> run(com.oshi.desktop.store.WindowsTools.REG, "delete", WIN_RUN_KEY, "/v", WIN_VALUE, "/f")
                 Os.OTHER -> Unit
             }
             return null
@@ -120,7 +131,7 @@ object LoginItem {
             // which no command-line parser touches.
             Os.WINDOWS -> runWithEnv(
                 mapOf("OSHI_RUN_VALUE" to windowsCommandLine(cmd)),
-                "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                com.oshi.desktop.store.WindowsTools.POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
                 windowsRegistryScript(),
             )
             Os.OTHER -> return "Open at login is not available on this operating system."
@@ -165,12 +176,23 @@ object LoginItem {
     }
 
     /** XDG `Exec=` quoting: every argument double-quoted, with `"`, `` ` ``, `$` and `\` escaped. */
+    /**
+     * __AUTOSTART_EXEC_ESCAPING_2026_11_21__ The Desktop Entry spec escapes TWICE: inside a quoted
+     * Exec argument `"` `` ` `` `$` `\` take a backslash, and then the whole value is a string
+     * whose own escape rule doubles every backslash — so a literal `$` is written `\\$` and a
+     * literal backslash `\\\\`. A single backslash (`\$`) is an INVALID escape to GLib, which
+     * then refuses the whole Exec line: GNOME skipped the entry. `%` is a field code and must be
+     * `%%`. `TryExec` makes the session skip the entry quietly once OSHI is uninstalled (the file
+     * is in the user's home, which `apt remove` never touches).
+     */
     internal fun desktopEntry(cmd: List<String>): String = buildString {
         appendLine("[Desktop Entry]")
         appendLine("Type=Application")
         appendLine("Name=OSHI")
+        cmd.firstOrNull()?.takeIf { it.startsWith("/") }?.let { appendLine("TryExec=" + it.replace("\\", "\\\\")) }
         appendLine("Exec=" + cmd.joinToString(" ") { a ->
-            "\"" + a.replace("\\", "\\\\").replace("\"", "\\\"").replace("`", "\\`").replace("$", "\\$") + "\""
+            val quoted = a.replace("\\", "\\\\").replace("\"", "\\\"").replace("`", "\\`").replace("$", "\\$")
+            "\"" + quoted.replace("\\", "\\\\").replace("%", "%%") + "\""
         })
         appendLine("X-GNOME-Autostart-enabled=true")
         appendLine("NoDisplay=true")

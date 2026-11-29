@@ -45,6 +45,26 @@ object LocalDataKeys {
     const val LORA_BINDINGS = "lora-node-bindings-v1"
 
     /**
+     * __DESKTOP_BOT_COMMANDS_2026_11_24__ the bots this account owns ([com.oshi.desktop.bot.OwnedBotStore]):
+     * each record holds the bot's TOKEN, its only server credential.
+     */
+    const val OWNED_BOTS = "owned-bots-v1"
+
+    /** __BOTS_PHASE1_2026_11_24__ which bots serve which groups/channels ([com.oshi.desktop.bot.GroupBotRoster]). */
+    const val GROUP_BOTS = "group-bots-v1"
+
+    /** __BOTS_PHASE1_2026_11_24__ bot posts' sender + inline keyboard ([com.oshi.desktop.bot.BotPostStore]). */
+    const val BOT_POSTS = "bot-posts-v1"
+
+    /**
+     * __GROUP_RESEND_2026_11_25__ group messages some members have not received yet, with the
+     * per-member plaintext to resend ([com.oshi.desktop.group.GroupPendingDeliveryStore]) — and
+     * the media downloads waiting to resume ([com.oshi.desktop.net.PendingMediaDownloads]).
+     */
+    const val GROUP_PENDING_DELIVERY = "group-pending-delivery-v1"
+    const val PENDING_MEDIA_DOWNLOADS = "pending-media-downloads-v1"
+
+    /**
      * __RATCHET_IS_SHARED_SOURCE_2026_10_28__ Legacy Double Ratchet session state.
      *
      * The most sensitive file this client writes: root keys, both chain keys, every
@@ -56,6 +76,23 @@ object LocalDataKeys {
 
     /** __PROFILE_PHOTOS_DESKTOP_2027__ contacts' and our own profile pictures ([ContactPhotoStore]). */
     const val CONTACT_PHOTOS = "contact-photos-v1"
+
+    /**
+     * __SOCIAL_GRAPH_LEAK_AT_REST_2026_11_20__ The five small maps keyed by contact / conversation
+     * id that sat in plaintext beside the sealed contact list ([SealedSmallJson]).
+     */
+    const val CONVERSATION_PREFS = "conversation-preferences-v1"
+    const val PINNED_MESSAGES = "pinned-messages-v1"
+    const val POLL_BALLOTS = "poll-ballots-v1"
+    const val OFFLINE_ONLY = "offline-only-v1"
+    const val CONTACT_LINKS = "contact-links-v1"
+
+    /**
+     * __MAIL_OFFLINE_DESKTOP_2026_11_25__ the last mail account the server confirmed
+     * ([com.oshi.desktop.mail.MailAccountCache]), so an offline launch still knows the
+     * identity owns a mailbox instead of offering to claim one.
+     */
+    const val MAIL_ACCOUNT = "mail-account-v1"
 
     private val SALT = "oshi-desktop-local-data-at-rest-v1".toByteArray(Charsets.UTF_8)
 

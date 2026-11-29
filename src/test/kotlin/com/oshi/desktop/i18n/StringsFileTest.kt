@@ -310,7 +310,51 @@ class StringsFileTest {
         // (startup failure on Windows/Linux, second launch), all 34 .lproj, re-extracted.
         // 5302 → 5308 on 2026-11-20 (6 keys): __ATTACHMENT_REFUSAL_I18N_2026_11_20__ desktop.attach.*,
         // the attachment open-policy refusals, all 34 .lproj, re-extracted.
-        assertEquals("en Localizable key count", 5308, en.localizable.size)
+        // 5308 → 5314 on 2026-11-20 (6 keys): __DESKTOP_1_6_PARITY__ pc.location.*, pc.alive.note.desktop,
+        // desktop.settings.notOnDesktop.liveLocation(.why) — from OSHI-Desktop/i18n-src/parity16; the
+        // same block fills the alive.* sheet sentences iOS had only in English from Android's catalogs.
+                // 5314 → 5319 on 2026-11-20 (5 keys): __DESKTOP_SECURITY_I18N_2026_11_20__ desktop.link.confirm.* and
+        // desktop.capture.*, all 34 .lproj, re-extracted.
+        // 5319 → 5393 on 2026-11-20 (74 keys): __GROUP_INFO_SETTINGS_2026_11_20__ group.settings.* (the 72
+        // GROUP_INFO_SETTINGS_SPEC §5.1 strings) + desktop.group.settings.{lookup_failed,delete_chat}, from
+        // OSHI-Desktop/i18n-src/group-settings, all 34 .lproj, re-extracted.
+        // 5393 → 5407 on 2026-11-21 (14 keys): __GROUP_COMMENTS_FROM_SPEC__ GROUP_INFO_SETTINGS_SPEC §2.12.8
+        // (gs_comments, gs_comments_footer, cm_*) + the desktop-only cm_comments_count_one (no plural
+        // catalog on the desktop), one marked block per .lproj, re-extracted.
+        // 5407 → 5409 on 2026-11-21 (2 keys): __GLASS_ALL_THEMES__ appearance_glass_effect{,_footer}
+        // (shared with iOS), one marked block per .lproj, re-extracted.
+        // 5409 → 5431 on 2026-11-21 (22 keys): __DESKTOP_AUTO_UPDATE_I18N_2026_11_21__ desktop.update.*, the
+        // in-app updater (Windows/Linux), from OSHI-Desktop/i18n-src/update, all 34 .lproj, re-extracted.
+        // 5431 → 5441 on 2026-11-21 (10 keys): __LINUX_READY_I18N_2026_11_21__ desktop.passphrase.* (the
+        // no-keyring passphrase window) + desktop.startup.keystore.linux_tool.
+        // 5441 → 5442 on 2026-11-21 (1 key): __WALLPAPER_BLUR_2026_11_21__ desktop.wallpaper.local_note (the
+        // wallpaper picker's honesty line, was hard-coded English), from OSHI-Desktop/i18n-src/wallpaper.
+        // 5442 → 5443 on 2026-11-21 (1 key): __OSHI_MASCOT_STICKERS_2026_11_21__ gif.oshi.hint (the OSHI
+        // sticker tab's hint line), all 34 .lproj, re-extracted.
+        // 5443 → 5444 on 2026-11-22 (1 key): __CALL_WAKE_2026_11_22__ call.state.unreachable (the outgoing
+        // ring when the callee has no push device and no socket), shared with iOS, re-extracted.
+        // 5444 → 5451 on 2026-11-24 (7 keys): pc.bot.* (desktop bots: / picker, Menu button, bot editor),
+        // from OSHI-Desktop/i18n-src/bots, all 34 .lproj, re-extracted.
+        // 5451 → 5517 on 2026-11-24 (66 keys): pc.botfather.*, pc.botprofile.*, pc.botpost.badge and
+        // pc.bot.* additions (__BOTS_PHASE1_2026_11_24__: BotFather flow, bot profile sheet, bots in
+        // groups/channels), from OSHI-Desktop/i18n-src/bots-phase1, all 34 .lproj, re-extracted.
+        // 5517 → 5521 on 2026-11-25 (4 keys): __GROUP_HEADER_ISLAND_2026_11_24__ pc.group_header.* (the group
+        // header's island: info/search labels, subscriber counts), from OSHI-Desktop/i18n-src/group-header;
+        // integration/desktop-2026-11-25 merge of bots phase 1 (+66) and group header (+4) over 5451.
+        // 5521 → 5525 on 2026-11-25 (4 keys): __GROUP_RESEND_2026_11_25__ group.sent_partial{,.body,.gave_up},
+        // group.retry_now — shared with iOS (same marked block in all 34 .lproj), re-extracted.
+        // 5525 → 5527 on 2026-11-25 (2 keys): __MAIL_OFFLINE_DESKTOP_2026_11_25__ pc.mail.offline.{unreachable,
+        // refreshFailed} (Mail offline: no claim form without a 404), from OSHI-Desktop/i18n-src/mail-offline,
+        // all 34 .lproj, re-extracted.
+        // 5527 → 5590 on 2026-11-25 (63 keys): __MESHCORE_INTEROP_DESKTOP_2026_11_25__ pc.meshcore.* and
+        // pc.radio.{autoDetect.hint,checking,detecting,detected.*,tool.detail,notAttached.body2} (MeshCore users
+        // over USB, firmware auto-detect), from OSHI-Desktop/i18n-src/meshcore, all 34 .lproj, re-extracted.
+        // 5590 → 5635 on 2026-11-25 (45 keys): __STRICT_MODE_2026_11_22__ desktop.strict.* (Strict security
+        // mode: settings card, passcode step, banner, explanation page), from OSHI-Desktop/i18n-src/strict,
+        // merged into release/desktop-1.6.6. Desktop-only prefix, so the iOS branch's strict_* keys never collide.
+        // 5635 → 5640 on 2026-11-29 (5 keys): __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ desktop.switch.* (Settings →
+        // Backup "Use your phone's account"), from OSHI-Desktop/i18n-src/phone-account, all 34 .lproj, re-extracted.
+        assertEquals("en Localizable key count", 5640, en.localizable.size)
         assertEquals("en InfoPlist key count", 16, en.infoPlist.size)
         assertEquals("Messages", en.localizable["tab.messages"])
         // Spot-check a value with an escape and one with a bare percent.

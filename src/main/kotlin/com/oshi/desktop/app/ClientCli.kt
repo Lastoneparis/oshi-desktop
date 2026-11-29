@@ -38,6 +38,11 @@ fun runClientCli(args: Array<String>) {
     // __CONSOLE_CHARSET_ON_WINDOWS_2026_11_20__ before the first println: see ConsoleIo.
     val stdin = ConsoleIo.install()
     val home = argValue(args, "--home")?.let { File(it) } ?: DesktopPaths.dataDir
+    // __CALL_DEVICES_PER_PROFILE_2026_11_21__ call devices + default voice effect are per profile.
+    com.oshi.desktop.call.media.CallDevices.bindProfile(
+        home,
+        isDefaultProfile = argValue(args, "--home") == null && System.getenv("OSHI_HOME").isNullOrBlank(),
+    )
     val server = argValue(args, "--server")
     val name = argValue(args, "--name")
     val passphrase = System.getenv("OSHI_PASSPHRASE")?.toCharArray()
@@ -88,7 +93,13 @@ fun runClientCli(args: Array<String>) {
 
     client.onMessage = { m ->
         val what = m.mediaRef?.let { "[${m.mediaType?.wire ?: "file"}] ${m.content} → $it" } ?: m.content
-        println("\n<< ${stamp(m.sentAtMs)} ${short(m.senderAddress)}: $what")
+        // __INTEROP_REPL_2026_11_21__ the id and, for a group, the group and the post a comment
+        // hangs under: without them a scripted peer cannot react to, comment on or delete
+        // what it just received.
+        val where = if (m.conversationId != m.senderAddress && client.groups.get(m.conversationId) != null)
+            " [group ${m.conversationId.take(8)}]" else ""
+        val thread = m.commentOn?.let { " (comment on ${it.take(8)})" } ?: ""
+        println("\n<< ${stamp(m.sentAtMs)} ${short(m.senderAddress)}$where #${m.id.take(8)}$thread: $what")
         print("> "); System.out.flush()
     }
     client.onMeshTraffic = { line ->
@@ -134,6 +145,9 @@ fun runClientCli(args: Array<String>) {
                     println("\n   ringing ${short(event.peer)}…")
                 }
             com.oshi.desktop.call.CallLane.CallEvent.RingingStopped -> {}
+            // __CALL_WAKE_2026_11_22__ what the server knows about the callee's phone
+            is com.oshi.desktop.call.CallLane.CallEvent.Reach ->
+                println("   callee ${event.reach.name.lowercase()} (${event.callId.take(8)})")
             is com.oshi.desktop.call.CallLane.CallEvent.Connected -> {
                 // __CALL_RATING_2026_09_22__ The conversation starts here.
                 connectedAtMs[event.callId] = System.currentTimeMillis()
@@ -288,6 +302,21 @@ object ClientCommands {
           /group rename <groupId> <name>
           /group roster <groupId> <address>  ask ONE member for their copy of the roster
           /group sync <address>              ask a peer for every group they think we are in
+          /group info <groupId>              settings, roster and what this account may do
+          /group desc <groupId> <text>       description ("-" clears)
+          /group welcome <groupId> <text>    welcome message shown once to joiners ("-" clears)
+          /group post <groupId> everyone|admins   who can post (admins = channel mode)
+          /group reactions <groupId> all|none|some <emoji>...
+          /group comments <groupId> on|off   comments under posts (needs post = admins)
+          /group public <groupId> <handle>   register https://oshi-messenger.com/g/<handle> (with preview)
+          /group private <groupId>           drop the public link (DELETE on the registry)
+          /group join <link|handle>          look a public group up and send a join request
+          /group history <groupId>           the group's stored messages, with ids and comments
+          /group comment <groupId> <postId> [re:<commentId>] <text>
+          /group react|unreact <groupId> <msgId> <emoji>
+          /group delmsg <groupId> <msgId>    delete for everyone (own, or any as an admin)
+          /group dissolve <groupId>          delete the group for everyone (admin)
+          /group leave <groupId>             delete for me (leave)
           /live                              live location shares currently tracked
           /schedule <address> <when> <text>  queue a message; <when> is +15m / +2h / +1d / epoch-ms
           /scheduled [address]               the queue
@@ -790,7 +819,8 @@ object ClientCommands {
         if (parts.isEmpty()) { out("   usage: /group new|send|add|remove|rename|roster|sync …"); return }
         when (parts[0]) {
             "new" -> {
-                if (parts.size < 3) { out("   usage: /group new <name> <address>…"); return }
+                // __INTEROP_REPL_2026_11_21__ a channel may start with nobody but its admin.
+                if (parts.size < 2) { out("   usage: /group new <name> [address…]"); return }
                 val members = parts.drop(2).mapNotNull { resolve(client, it) }
                 if (members.size != parts.size - 2) { out("   one or more addresses are unknown"); return }
                 val g = client.createGroup(parts[1], members, GroupType.COLLABORATIVE)
@@ -799,6 +829,7 @@ object ClientCommands {
             "send" -> {
                 if (parts.size < 3) { out("   usage: /group send <groupId> <text>"); return }
                 val gid = resolveGroup(client, parts[1]) ?: run { out("   unknown group"); return }
+                if (!client.mayPostInGroup(gid)) { out("   NOT SENT — only admins can post in this group"); return }
                 val report = client.sendGroupText(gid, rest.substringAfter(parts[1]).trim())
                 out(
                     if (report.refusedControlPayload) "   NOT SENT — that body is a control payload, not text"
@@ -838,8 +869,107 @@ object ClientCommands {
                 val who = resolve(client, parts[1]) ?: run { out("   unknown address"); return }
                 out("   " + outcomeText(client.requestAllGroups(who), client.config))
             }
-            else -> out("   usage: /group new|send|add|remove|rename|roster|sync …")
+            else -> if (!groupSettingsCommand(client, parts, rest, out))
+                out("   usage: /group new|send|add|remove|rename|roster|sync|info|desc|welcome|post|reactions|comments|public|private|join|history|comment|react|delmsg|dissolve|leave …")
         }
+    }
+
+    /**
+     * __INTEROP_REPL_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2/§3/§4/§2.12 from the console, so
+     * a scripted desktop can sit opposite a real phone (cross-platform interop runs). Every
+     * command calls the SAME OshiClient entry point as the window; nothing here has its own rule.
+     */
+    private fun groupSettingsCommand(client: OshiClient, parts: List<String>, rest: String, out: (String) -> Unit): Boolean {
+        fun gid(): String? = parts.getOrNull(1)?.let { resolveGroup(client, it) }.also { if (it == null) out("   unknown group") }
+        fun tail(n: Int): String = parts.drop(n).joinToString(" ")
+        fun msg(g: String, prefix: String?): String? =
+            prefix?.let { resolveMessage(client, com.oshi.desktop.group.GroupIdentity.canonicalGroupId(g), it) }
+                .also { if (it == null) out("   no message in that group starts with '${prefix ?: ""}'") }
+        fun said(def: Any?) = out(if (def == null) "   NOT CHANGED (not an admin, dissolved, or unknown)" else "   done; definition broadcast")
+        when (parts[0]) {
+            "info" -> {
+                val g = gid()?.let { client.groups.get(it) } ?: return true
+                val s = g.effectiveSettings
+                out("   ${g.groupId}  '${g.name}'  type=${g.type.raw}  v${g.stateVersion}  ${g.members.size} members")
+                out("   description: ${g.description ?: ""}")
+                out("   settings: visibility=${s.visibility.raw} handle=${s.handle} preview=${s.showPreview} post=${s.postPolicy.raw} " +
+                    "reactions=${s.reactions.raw}${if (s.reactions == com.oshi.desktop.group.GroupSettings.ReactionMode.SOME) s.allowedReactions.toString() else ""} " +
+                    "comments=${s.comments} (active=${s.commentsActive}) dissolved=${s.dissolved} adminDMs=${s.adminDMs}")
+                out("   welcome: ${s.welcome}")
+                out("   welcome shown here: ${client.groupWelcomeShown(g.groupId)}")
+                out("   I am admin: ${g.isAdmin(client.address)} · may post: ${client.mayPostInGroup(g.groupId)}")
+                g.members.forEach { out("     ${if (it.isAdmin) "admin " else "member"} ${short(it.publicKey)}") }
+            }
+            "desc" -> { val g = gid() ?: return true; said(client.setGroupDescription(g, tail(2).let { if (it == "-") "" else it })) }
+            "welcome" -> { val g = gid() ?: return true; said(client.setGroupWelcome(g, tail(2).let { if (it == "-") "" else it })) }
+            "post" -> {
+                val g = gid() ?: return true
+                val p = when (parts.getOrNull(2)) {
+                    "admins" -> com.oshi.desktop.group.GroupSettings.PostPolicy.ADMINS
+                    "everyone" -> com.oshi.desktop.group.GroupSettings.PostPolicy.EVERYONE
+                    else -> { out("   usage: /group post <groupId> everyone|admins"); return true }
+                }
+                said(client.setGroupPostPolicy(g, p))
+            }
+            "reactions" -> {
+                val g = gid() ?: return true
+                val m = com.oshi.desktop.group.GroupSettings.ReactionMode.entries.firstOrNull { it.raw == parts.getOrNull(2) }
+                    ?: run { out("   usage: /group reactions <groupId> all|none|some <emoji>…"); return true }
+                said(client.setGroupReactions(g, m, parts.drop(3)))
+            }
+            "comments" -> { val g = gid() ?: return true; said(client.setGroupComments(g, parts.getOrNull(2) == "on")) }
+            "public" -> {
+                val g = gid() ?: return true
+                val h = parts.getOrNull(2) ?: run { out("   usage: /group public <groupId> <handle>"); return true }
+                out("   public link: ${client.setGroupPublic(g, h, showPreview = true)}")
+            }
+            "private" -> { val g = gid() ?: return true; said(client.setGroupPrivate(g)) }
+            "join" -> {
+                val link = parts.getOrNull(1) ?: run { out("   usage: /group join <link|handle>"); return true }
+                val raw = if (link.contains('/') || link.contains(':')) link else "https://oshi-messenger.com/g/$link"
+                when (val r = client.lookupPublicGroup(raw)) {
+                    is OshiClient.PublicLookup.Found -> {
+                        out("   found '${r.result.handle}' preview=${r.result.preview} joinKeys=${r.result.joinKeys.size}")
+                        out("   join requests sent: ${client.requestPublicJoin(r.result)}")
+                    }
+                    else -> out("   lookup: $r")
+                }
+            }
+            "history" -> {
+                val g = gid()?.let { client.groups.get(it) } ?: return true
+                client.messages.messages(com.oshi.desktop.group.GroupIdentity.canonicalGroupId(g.groupId)).forEach { m ->
+                    val flags = buildString {
+                        m.commentOn?.let { append(" comment-on:${it.take(8)}") }
+                        if (m.isDeletedForEveryone) append(" DELETED")
+                        if (m.reactions.isNotEmpty()) append(" reactions=${m.reactions.mapValues { it.value.size }}")
+                    }
+                    out("   #${m.id.take(8)} ${stamp(m.sentAtMs)} ${if (m.fromMe) "me" else short(m.senderAddress)}$flags: ${(m.editedContent ?: m.content)?.take(160)}")
+                }
+            }
+            "comment" -> {
+                val g = gid() ?: return true
+                val post = msg(g, parts.getOrNull(2)) ?: return true
+                val re = parts.getOrNull(3)?.takeIf { it.startsWith("re:") }?.let { msg(g, it.removePrefix("re:")) ?: return true }
+                val r = client.sendGroupComment(g, post, tail(if (re != null) 4 else 3), replyToCommentId = re)
+                out("   comment: ${r.outcome} ${r.messageId?.take(8) ?: ""} ${r.report?.let { "sent to ${it.sent}/${it.recipients}" } ?: ""}")
+            }
+            "react", "unreact" -> {
+                val g = gid() ?: return true
+                val id = msg(g, parts.getOrNull(2)) ?: return true
+                val r = client.sendGroupReaction(g, id, parts.getOrNull(3) ?: "👍", adding = parts[0] == "react")
+                out(if (r == null) "   NOT SENT (reaction not allowed here, or unknown message)" else "   reaction sent to ${r.sent}/${r.recipients}")
+            }
+            "delmsg" -> {
+                val g = gid() ?: return true
+                val id = msg(g, parts.getOrNull(2)) ?: return true
+                val r = client.deleteGroupMessage(g, id)
+                out(if (r == null) "   NOT DELETED (not yours and not an admin)" else "   deleted for everyone; sent to ${r.sent}/${r.recipients}")
+            }
+            "dissolve" -> { val g = gid() ?: return true; out("   dissolved: ${client.dissolveGroup(g)}") }
+            "leave" -> { val g = gid() ?: return true; out("   left: ${client.deleteGroupForMe(g)}") }
+            else -> return false
+        }
+        return true
     }
 
     // ------------------------------------------------------------------ devices (direct sync)

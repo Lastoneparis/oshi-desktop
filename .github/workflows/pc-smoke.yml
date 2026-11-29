@@ -17,7 +17,7 @@ name: pc-smoke
 
 on:
   push:
-    branches: ['ci/pc-smoke', 'ci/desktop-151']
+    branches: ['ci/pc-smoke', 'ci/desktop-151', 'ci/desktop-160', 'ci/desktop-161-linux', 'ci/desktop-161', 'ci/desktop-162', 'ci/desktop-163', 'ci/desktop-164', 'ci/desktop-165', 'ci/desktop-166', 'ci/desktop-167', 'ci/pc-smoke-keyring']
   workflow_dispatch:
 
 concurrency:
@@ -25,11 +25,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PUBLISHED_PREVIOUS: '1.4.5'
+  PUBLISHED_PREVIOUS: '1.6.6'
   # A ci/desktop-* branch is a release CANDIDATE: its installers are built from the branch.
   # Anything else smokes the PUBLISHED files (oshi-messenger.com, checked against SHA256SUMS).
-  TEST_VERSION: ${{ startsWith(github.ref_name, 'ci/desktop-') && '1.5.1' || '1.5.0' }}
-  SMOKE_SOURCE: ${{ startsWith(github.ref_name, 'ci/desktop-') && 'build' || 'published' }}
+  # ci/pc-smoke-keyring: the concurrent keyring-probe fix (__CONCURRENT_KEYRING_PROBE_2026_11_22__), built from the branch.
+  TEST_VERSION: ${{ startsWith(github.ref_name, 'ci/desktop-167') && '1.6.7' || startsWith(github.ref_name, 'ci/desktop-166') && '1.6.6' || startsWith(github.ref_name, 'ci/desktop-165') && '1.6.5' || startsWith(github.ref_name, 'ci/desktop-164') && '1.6.4' || (startsWith(github.ref_name, 'ci/desktop-163') || github.ref_name == 'ci/pc-smoke-keyring') && '1.6.3' || startsWith(github.ref_name, 'ci/desktop-162') && '1.6.2' || startsWith(github.ref_name, 'ci/desktop-161') && '1.6.1' || startsWith(github.ref_name, 'ci/desktop-') && '1.6.0' || '1.5.1' }}
+  SMOKE_SOURCE: ${{ (startsWith(github.ref_name, 'ci/desktop-') || github.ref_name == 'ci/pc-smoke-keyring') && 'build' || 'published' }}
   PYTHONIOENCODING: utf-8
   PYTHONUTF8: '1'
 

@@ -38,11 +38,16 @@ import java.io.File
  */
 fun runUiCli(args: Array<String>) {
     val home = flag(args, "--home")?.let { File(it) } ?: DesktopPaths.dataDir
+    // __CALL_DEVICES_PER_PROFILE_2026_11_21__ call devices + default voice effect are per profile.
+    com.oshi.desktop.call.media.CallDevices.bindProfile(
+        home,
+        isDefaultProfile = flag(args, "--home") == null && System.getenv("OSHI_HOME").isNullOrBlank(),
+    )
     val server = flag(args, "--server") ?: V2Http.defaultBaseUrl()
     val name = flag(args, "--name") ?: OshiClient.defaultDisplayName()
     val verbose = args.contains("--verbose")
     val withMesh = args.contains("--mesh")
-    val passphrase = System.getenv("OSHI_PASSPHRASE")?.toCharArray()
+    var passphrase = System.getenv("OSHI_PASSPHRASE")?.toCharArray()
     // __OSHI_LINKS_ON_PC_2026_11_20__ the oshi:// link this launch was started for, if any.
     val link = args.firstNotNullOfOrNull { com.oshi.desktop.store.InstanceActivation.acceptableLink(it) }
 
@@ -53,8 +58,15 @@ fun runUiCli(args: Array<String>) {
     // The lock is taken here and never released: the kernel drops it when this process ends,
     // which is exactly the behaviour wanted, and an explicit release on a shutdown path would
     // only create a window in which a second instance could start during teardown.
+    var heldLock: com.oshi.desktop.store.HomeLock? = null
     when (val lock = com.oshi.desktop.store.HomeLock.acquire(home)) {
         is com.oshi.desktop.store.HomeLock.Outcome.Held -> {
+            heldLock = lock.lock
+            // __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ Settings asked to use the phone's account:
+            // set this profile aside NOW — we hold the lock, and no store has opened a file yet.
+            if (com.oshi.desktop.store.AccountSwitch.isRequested(home)) {
+                heldLock = setProfileAside(home, lock.lock) ?: return
+            }
             com.oshi.desktop.store.InstanceActivation.listen(home)
             // Opened when the window registers (after first run / the vault, if needed).
             if (link != null) com.oshi.desktop.store.InstanceActivation.request(link)
@@ -102,12 +114,33 @@ fun runUiCli(args: Array<String>) {
     com.oshi.desktop.store.PrivacyPreferences.attach(home)
     // __DESKTOP_APP_LOCK_2027__ read before any window: a set passcode locks the first one.
     com.oshi.desktop.store.AppLock.attach(home)
+    // __STRICT_MODE_2026_11_22__ before the capture guard: strict mode forces capture protection.
+    com.oshi.desktop.store.StrictMode.attach(home)
+    // __SCREEN_CAPTURE_PROTECTION_2026_11_20__ before the first window (the splash included).
+    com.oshi.desktop.store.ScreenCapturePreference.attach(home)
+    WindowCaptureGuard.install()
+    // __STRICT_MODE_2026_11_22__ lock-on-leave, clipboard clearing, remote-control / agent watch.
+    StrictModeGuards.install()
+    com.oshi.desktop.security.RemoteControlWatch.start()
+    // __LINUX_DARK_TITLE_BAR_2026_11_21__ after the theme is read, before the first window.
+    LinuxTitleBar.install()
 
     // __O_BUBBLE_MASCOT_2026_11_16__ Logo → waving O bubble while the vault opens and the
     // window builds. It closes itself when any window of ours opens; see LaunchSplash.
     if (!args.contains(LoginItem.HIDDEN_FLAG)) LaunchSplash.show()
 
     val store = SecretStore.detectFor(File(home, KeyVault.FILE_NAME))
+    // __NO_KEYRING_PASSPHRASE_WINDOW_2026_11_21__ no OS key store and no OSHI_PASSPHRASE: ask in a
+    // window (create on a fresh profile, unlock otherwise) instead of failing with "set an
+    // environment variable" — the state of every stock Ubuntu desktop, which has no secret-tool.
+    if (store == null && passphrase == null) {
+        passphrase = try {
+            PassphrasePrompt.obtain(File(home, KeyVault.FILE_NAME))
+        } catch (e: Exception) {
+            reportStartupFailure(e, home)
+            return
+        } ?: return
+    }
     // Recovery happens before OshiClient's loadOrCreate. An existing profile is NEVER
     // overwritten; on an empty profile the first window lets the person explicitly choose
     // between a fresh identity and importing the mobile recovery key. `--restore-identity`
@@ -134,8 +167,28 @@ fun runUiCli(args: Array<String>) {
             reportStartupFailure(e, home)
             return
         }
-        if (IdentityStore.hasAnyAccountMaterial(vault)) false
-        else when (firstRunIdentityWindow(vault)) {
+        if (IdentityStore.hasAnyAccountMaterial(vault)) {
+            // A previous switch completed (or the profile already had an account): nothing to undo.
+            com.oshi.desktop.store.AccountSwitch.forgetArchive(home)
+            false
+        } else if (com.oshi.desktop.store.AccountSwitch.pendingArchive(home) != null) {
+            // __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ straight to the import screen: the person
+            // already chose "my phone's account". Closing it puts the previous profile back.
+            if (restoreIdentityWindow(vault)) {
+                com.oshi.desktop.store.AccountSwitch.forgetArchive(home)
+                true
+            } else {
+                runCatching { vault.destroy(store) }
+                heldLock?.close()
+                val back = runCatching { com.oshi.desktop.store.AccountSwitch.undo(home) }.getOrDefault(false)
+                System.err.println(
+                    if (back) "Switch cancelled: the previous desktop account is back. Open OSHI again."
+                    else "Switch cancelled; the previous desktop account is kept in " +
+                        "${com.oshi.desktop.store.AccountSwitch.pendingArchive(home)?.absolutePath}.",
+                )
+                return
+            }
+        } else when (firstRunIdentityWindow(vault)) {
             FirstRunIdentityChoice.RESTORED -> true
             FirstRunIdentityChoice.CREATE_NEW -> false
             FirstRunIdentityChoice.CANCELLED -> return
@@ -159,8 +212,14 @@ fun runUiCli(args: Array<String>) {
         return
     }
 
+    // __APP_LOCK_FILE_DELETE_BYPASS_2026_11_20__ the passcode lives in the vault from here on,
+    // so deleting app-lock.json cannot open the window. Before any main window is shown.
+    com.oshi.desktop.store.AppLock.bindToVault(client.vault)
+
     println("OSHI desktop — window (PARITY.md row 1.1, first slice)")
-    println("  address : ${client.address}")
+    // __STDOUT_IDENTITY_2026_11_20__ the address only with --verbose: a wrapper, a login-item
+    // log or a terminal scrollback must not carry the identity by default.
+    if (verbose) println("  address : ${client.address}")
     println("  data    : ${home.absolutePath}")
     println("  keys    : ${store?.id ?: if (passphrase != null) "passphrase (no OS key store here)" else "NONE"}")
     println("  relay   : $server")
@@ -222,6 +281,9 @@ private fun reportStartupFailure(e: Exception, home: java.io.File) {
     // this used to be English only and talked about a Linux keyring to Windows users.
     val profile = "\n\n" + t("desktop.startup.profile", home.absolutePath)
     val whatToDo = when {
+        // __LINUX_KEYRING_LOOKUP_2026_11_21__ an existing keyring-protected profile on a machine
+        // that no longer has secret-tool: say which package, not "your key is missing".
+        detail.contains(com.oshi.desktop.store.LinuxSecretToolStore.NOT_INSTALLED) -> t("desktop.startup.keystore.linux_tool")
         keyStore && DesktopPaths.isWindows -> t("desktop.startup.keystore.windows")
         keyStore -> t("desktop.startup.keystore.linux")
         else -> t("desktop.startup.generic")
@@ -232,5 +294,28 @@ private fun reportStartupFailure(e: Exception, home: java.io.File) {
             detail = detail,
             whatToDo = whatToDo,
         )
+    }
+}
+
+/**
+ * __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ Move the current profile to a dated sibling and take
+ * the lock again on the fresh, empty one. On failure the request is dropped and the CURRENT
+ * profile carries on unchanged (a switch that cannot happen must never cost the account).
+ *
+ * @return the lock now held, or null when another process took the profile meanwhile.
+ */
+private fun setProfileAside(home: File, held: com.oshi.desktop.store.HomeLock): com.oshi.desktop.store.HomeLock? {
+    held.close()
+    try {
+        val archive = com.oshi.desktop.store.AccountSwitch.archive(home)
+        println("  switch  : previous desktop account kept in ${archive.absolutePath}")
+    } catch (e: Exception) {
+        System.err.println("Could not set this profile aside (${e.message}); keeping the current account.")
+        com.oshi.desktop.store.AccountSwitch.cancelRequest(home)
+    }
+    return when (val again = com.oshi.desktop.store.HomeLock.acquire(home)) {
+        is com.oshi.desktop.store.HomeLock.Outcome.Held -> again.lock
+        com.oshi.desktop.store.HomeLock.Outcome.Busy -> null
+        is com.oshi.desktop.store.HomeLock.Outcome.Unsupported -> null
     }
 }

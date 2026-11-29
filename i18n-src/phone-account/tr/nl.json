@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Het account van je telefoon gebruiken",
+  "desktop.switch.body": "Gebruik je OSHI al op je telefoon? Gebruik hier hetzelfde account: hetzelfde adres, dezelfde contacten. Het huidige account van deze computer wordt niet verwijderd, het blijft bewaard in een back-upmap.",
+  "desktop.switch.action": "Overstappen op het account van mijn telefoon",
+  "desktop.switch.confirm": "OSHI wordt gesloten. Open het opnieuw en plak de herstelsleutel van je telefoon (Instellingen → Back-upsleutels → Sleutel tonen) of kies een schermafbeelding van de QR-code. Sluit dat scherm om dit account te houden.",
+  "desktop.switch.confirm.action": "OSHI sluiten en overstappen"
+}

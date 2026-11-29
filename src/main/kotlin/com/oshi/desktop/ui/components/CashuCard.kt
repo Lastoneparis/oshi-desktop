@@ -18,8 +18,6 @@ import com.oshi.desktop.i18n.t
 import androidx.compose.ui.draw.clip
 import com.oshi.desktop.ui.OshiTheme
 import com.oshi.messenger.util.CashuTokens
-import java.awt.Desktop
-import java.net.URI
 
 /**
  * 🪙 The eCash card under a message that carries a Cashu token.
@@ -110,8 +108,7 @@ private fun redeemInWallet(token: CashuTokens.Token) = open(token.redeemUri)
 /** The token on the clipboard, so it can be pasted into any wallet by hand. */
 private fun copyToken(token: CashuTokens.Token) {
     runCatching {
-        java.awt.Toolkit.getDefaultToolkit().systemClipboard
-            .setContents(java.awt.datatransfer.StringSelection(token.raw), null)
+        com.oshi.desktop.ui.SensitiveClipboard.copy(token.raw)
     }
 }
 
@@ -125,9 +122,5 @@ private fun redeemOnWeb(token: CashuTokens.Token) =
 
 /** Best-effort: a session with no browser at all must not take the window down. */
 private fun open(uri: String) {
-    runCatching {
-        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-            Desktop.getDesktop().browse(URI(uri))
-        }
-    }
+    com.oshi.desktop.ui.openInBrowser(uri)
 }

@@ -64,6 +64,8 @@ enum class SettingsIcon(val glyph: Glyph? = null, val mirrorsInRtl: Boolean = fa
     HELP,
     /** __DESKTOP_GROUP_DISCOVERY_2027__ a magnifier over a group. */
     DISCOVER,
+    /** __DESKTOP_BOT_COMMANDS_2026_11_24__ a robot head: rounded face, two eyes, an antenna. */
+    BOT,
 }
 
 @Composable
@@ -162,6 +164,15 @@ fun SettingsIconView(icon: SettingsIcon, tint: Color, size: Dp = 18.dp, modifier
                 line(0.61f, 0.61f, 0.86f, 0.86f)
                 drawCircle(tint, radius = s * 0.07f, center = p(0.42f, 0.36f), style = stroke)
                 drawArc(tint, 200f, 140f, false, topLeft = p(0.30f, 0.44f), size = Size(s * 0.24f, s * 0.16f), style = stroke)
+            }
+            SettingsIcon.BOT -> {
+                drawRoundRect(tint, topLeft = p(0.16f, 0.30f), size = Size(s * 0.68f, s * 0.54f),
+                    cornerRadius = CornerRadius(s * 0.16f), style = stroke)
+                line(0.5f, 0.30f, 0.5f, 0.16f)
+                drawCircle(tint, radius = w * 0.9f, center = p(0.5f, 0.13f))
+                drawCircle(tint, radius = s * 0.06f, center = p(0.37f, 0.55f))
+                drawCircle(tint, radius = s * 0.06f, center = p(0.63f, 0.55f))
+                line(0.40f, 0.71f, 0.60f, 0.71f)
             }
             else -> Unit
         }

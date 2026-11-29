@@ -138,6 +138,13 @@ class UdpRelayClient(
         }
     }
 
+    /**
+     * __CALL_FLUIDITY_2026_11_21__ Re-register now rather than at the next 10 s heartbeat (the
+     * heartbeat thread still keeps [MIN_REREGISTER_MS] between two registers): after a network
+     * change the server learns our new address on the first datagram it gets from it.
+     */
+    fun nudge() { wake.offer(Unit) }
+
     /** True when the server answered inside [STALE_MS] — the phones' `udpRelayUsable`. */
     fun usable(nowMs: Long = System.currentTimeMillis()): Boolean =
         registered && !authFailed && lastServerReplyMs > 0 && nowMs - lastServerReplyMs < STALE_MS

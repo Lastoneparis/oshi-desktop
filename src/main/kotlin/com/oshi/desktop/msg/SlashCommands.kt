@@ -30,12 +30,10 @@ import com.oshi.messenger.util.CashuPayCommand
  * ## Deliberately short
  *
  * iOS: *"Un menu qui liste tout ce que l'app sait faire est un second écran de réglages."*
- * This offers what OSHI answers itself. **Bot-authored `command` triggers are NOT here yet**,
- * and that is a scope statement rather than an oversight: this client's bots live behind
- * `BotApi` and the window holds no bot list to read triggers from, where iOS hands its menu
- * `BotManager.shared.bots`. The engine exists either way — `BotTriggers` already implements
- * the `command` type, including iOS's leading-slash normalisation — so when the model carries
- * bots, they join the list here and nothing else changes.
+ * This offers what OSHI answers itself, plus — __DESKTOP_BOT_COMMANDS_2026_11_24__ — the
+ * `/` commands of the bots that serve the conversation ([forBots]): the account's own bots
+ * (`OwnedBotStore`, like iOS `BotManager.shared.bots`) and, once the server can say so,
+ * other people's bots in the group (`GroupBotCommandDirectory`, endpoint missing).
  */
 object SlashCommands {
 
@@ -49,7 +47,23 @@ object SlashCommands {
         val command: String,
         val description: String,
         val source: String,
+        /** The bot's emoji for a bot command; null for OSHI's own. */
+        val emoji: String? = null,
+        /** __BOTS_PHASE1_2026_11_24__ needs arguments even when its description does not say `<arg>`. */
+        val needsArguments: Boolean = false,
     )
+
+    /** __BOTS_PHASE1_2026_11_24__ What choosing a row does (contract §4.4, the same on every client). */
+    enum class Pick { SEND, INSERT }
+
+    private val ARG = Regex("<[^<>\\s][^<>]*>")
+
+    /**
+     * A click / Enter on a row SENDS the command; Tab or the row's arrow INSERTS `/name ` to add
+     * arguments; a command that needs arguments (`<arg>` in its description) always inserts.
+     */
+    fun pickAction(c: Command, insertGesture: Boolean): Pick =
+        if (insertGesture || c.needsArguments || ARG.containsMatchIn(c.description)) Pick.INSERT else Pick.SEND
 
     /**
      * What the user has typed after the slash, or null when the menu should be closed.
@@ -75,16 +89,36 @@ object SlashCommands {
             // simply "import t, call it bare".
             description = t("cashu_pay_command_description"),
             source = "OSHI",
+            // `/pay` alone is not a payment: it always takes the token after it.
+            needsArguments = true,
         ),
     )
 
-    /** Commands matching what has been typed; the full list for a lone `/`. */
-    fun matches(text: String): List<Command> {
+    /**
+     * Commands matching what has been typed; the full list for a lone `/`. [extra] (bot
+     * commands) follow the built-ins; a bot command spelled like a built-in is dropped — the
+     * built-in is what the composer executes, so offering both would lie about one of them.
+     * Prefix matches first, then commands that merely contain the query (Telegram's order).
+     */
+    fun matches(text: String, extra: List<Command> = emptyList()): List<Command> {
         val q = query(text) ?: return emptyList()
-        val all = builtIns().sortedBy { it.command }
+        val builtIn = builtIns().sortedBy { it.command }
+        val taken = builtIn.map { it.command.lowercase() }.toMutableSet()
+        val bots = extra.filter { taken.add(it.command.lowercase()) }
+        val all = builtIn + bots
         if (q.isEmpty()) return all
-        return all.filter { it.command.removePrefix("/").lowercase().startsWith(q) }
+        fun name(c: Command) = c.command.removePrefix("/").lowercase()
+        val prefix = all.filter { name(it).startsWith(q) }
+        return prefix + all.filter { it !in prefix && name(it).contains(q) }
     }
+
+    /** Bot commands as menu rows, the bot's name as their source. Order: by bot, then as authored. */
+    fun forBots(
+        owned: List<Pair<com.oshi.desktop.bot.OwnedBot, com.oshi.desktop.bot.BotCommand>>,
+        remote: List<Pair<String, com.oshi.desktop.bot.BotCommand>> = emptyList(),
+    ): List<Command> =
+        owned.map { (b, c) -> Command(c.slash, c.description, b.name, b.emoji) } +
+            remote.map { (name, c) -> Command(c.slash, c.description, name, null) }
 
     /** The composer's text once a command is chosen. The trailing space is deliberate. */
     fun completion(command: Command): String = command.command + " "

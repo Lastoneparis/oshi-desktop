@@ -136,6 +136,11 @@ class FakeCallServer(
     val baseUrl: String get() = "http://127.0.0.1:${server.address.port}"
 
     /** How many signals are queued for this address, in any spelling. */
+    /** __CALL_WAKE_2026_11_22__ callIds reported ringing; /call-reach answers and queries. */
+    val ringingReports: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val reach: MutableMap<String, String> = java.util.concurrent.ConcurrentHashMap()
+    val reachQueries: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+
     fun queueDepth(address: String): Int = queues[normalizeKey(address)]?.size ?: 0
 
     /** Has `/register` ever been called? It must not be — see [CallSignalClient]. */
@@ -206,6 +211,14 @@ class FakeCallServer(
         val query = ex.requestURI.rawQuery.orEmpty()
         return when {
             method == "POST" && path == "/signal" -> postSignal(String(body, Charsets.UTF_8))
+            // __CALL_WAKE_2026_11_22__ the caller's view of the wake; tests set [reach]
+            method == "GET" && path.startsWith("/call-reach/") -> {
+                val id = URLDecoder.decode(path.removePrefix("/call-reach/"), "UTF-8")
+                reachQueries += id
+                val st = reach[id]
+                if (st == null) 404 to """{"error":"unknown call"}"""
+                else 200 to JSONObject().put("state", st).put("ringing", st == "ringing").toString()
+            }
             method == "GET" && path.startsWith("/signals/") ->
                 getSignals(URLDecoder.decode(path.removePrefix("/signals/"), "UTF-8"), deviceIdOf(query))
             method == "POST" && path == "/register" || method == "POST" && path == "/api/call/register" -> {
@@ -367,6 +380,12 @@ class FakeCallServer(
         val type = o.optString("type").takeIf { it.isNotEmpty() }
         val callId = o.optString("callId")
         val entry = Signal(ns, signal, callId, type, o.optString("senderDeviceId"), now)
+
+        // __CALL_WAKE_2026_11_22__ recorded, never forwarded (call_wake_2026_11_22.js)
+        if (type == "callRinging") {
+            ringingReports += callId
+            return 200 to """{"success":true,"delivery":"recorded"}"""
+        }
 
         if (type == "callAnsweredElsewhere") {
             answeredElsewhere.getOrPut(nr) { mutableListOf() }.add(entry)

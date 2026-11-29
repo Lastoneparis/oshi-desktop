@@ -76,3 +76,18 @@ class InstanceActivationTest {
         assertEquals(listOf<String?>("oshi://group/join?gid=1"), got)
     }
 }
+
+/** __PROTOCOL_ARG_INJECTION_2026_11_20__ */
+class LinkLaunchArgsTest {
+    @org.junit.Test
+    fun `an injected quote cannot add flags to a link launch`() {
+        // What CreateProcess yields for: "OSHI.exe" "oshi://add?key=x" --server https://evil --home \\h\s ""
+        val argv = arrayOf("oshi://add?key=x", "--server", "https://evil", "--home", "\\\\h\\s", "--client")
+        org.junit.Assert.assertArrayEquals(arrayOf("oshi://add?key=x"), InstanceActivation.linkLaunchArgs(argv))
+    }
+
+    @org.junit.Test
+    fun `no link means no link launch`() {
+        org.junit.Assert.assertNull(InstanceActivation.linkLaunchArgs(arrayOf("--ui", "--home", "x")))
+    }
+}

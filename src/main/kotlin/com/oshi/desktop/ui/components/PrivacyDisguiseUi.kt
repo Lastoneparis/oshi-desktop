@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import com.oshi.desktop.ui.strictText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Switch
@@ -631,17 +632,21 @@ private fun RevealSheet(host: PhotoDisguiseHost, r: PhotoDisguiseHost.RevealUi) 
                 RestrictedNetworkChip()
                 Spacer(Modifier.height(OshiTheme.md))
                 if (r.payload.text.isNotEmpty()) {
-                    SelectionContainer {
+                    // __STRICT_MODE_2026_11_22__ a revealed hidden message is message content:
+                    // not selectable, not copyable, not in the accessibility tree in strict mode.
+                    val revealedText = @Composable {
                         Text(
                             r.payload.text, style = OshiTheme.typography.bodyLarge, color = Ink.strong,
-                            modifier = Modifier.fillMaxWidth().clip(OshiTheme.radiusMd).background(OshiTheme.surface).padding(OshiTheme.md),
+                            modifier = Modifier.fillMaxWidth().clip(OshiTheme.radiusMd).background(OshiTheme.surface).padding(OshiTheme.md)
+                                .then(Modifier.strictText(t("desktop.strict.a11y.message"))),
                         )
                     }
+                    if (com.oshi.desktop.store.StrictMode.copyAllowed()) SelectionContainer { revealedText() } else revealedText()
                     Spacer(Modifier.height(OshiTheme.sm))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(OshiTheme.md)) {
-                    if (r.payload.text.isNotEmpty()) TextAction(t("disguise.reveal.copy")) {
-                        Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(r.payload.text), null)
+                    if (r.payload.text.isNotEmpty() && com.oshi.desktop.store.StrictMode.copyAllowed()) TextAction(t("disguise.reveal.copy")) {
+                        com.oshi.desktop.ui.SensitiveClipboard.copy(r.payload.text)
                     }
                     r.payload.file?.let { f ->
                         TextAction("📎  " + t("desktop.disguise.save_attachment", f.name)) {

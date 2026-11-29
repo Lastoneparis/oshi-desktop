@@ -23,6 +23,11 @@ import java.util.UUID
  *       ./gradlew run --args="--ui"        (the window — PARITY.md row 1.1, first slice)
  */
 fun main(args: Array<String>) {
+    // __DESKTOP_CERT_PINNING_2026_11_20__ before any client exists: every TLS connection to
+    // oshi-messenger.com must match the phones' pins.
+    com.oshi.desktop.net.CertificatePins.installDefault()
+    // __LINUX_HIDPI_2026_11_21__ before ANY AWT class loads (linuxWindowClass starts the toolkit).
+    runCatching { com.oshi.desktop.ui.LinuxUiScale.applyIfNeeded() }
     linuxWindowClass()
     // BEFORE the --mesh branch, deliberately: `--ui --mesh` means "the window, with the
     // mesh node running underneath it", not "the mesh CLI". A flag that silently means a
@@ -41,8 +46,12 @@ fun main(args: Array<String>) {
     // (x-scheme-handler/oshi) start `OSHI "oshi://add?key=…"`. jpackage REPLACES the baked-in
     // `--ui` when any argument is given, so a link used to fall through to the protocol demo
     // below, print, and exit. A link means the window.
-    if (args.any { com.oshi.desktop.store.InstanceActivation.acceptableLink(it) != null } && !args.contains("--client")) {
-        try { com.oshi.desktop.ui.runUiCli(args) } finally { com.oshi.desktop.ui.LaunchSplash.dismiss() }
+    val linkArgs = com.oshi.desktop.store.InstanceActivation.linkLaunchArgs(args)
+    // `--client` is not an escape hatch either: an injected `--client --server …` would otherwise
+    // start the console client on attacker flags.
+    if (linkArgs != null) {
+        // __PROTOCOL_ARG_INJECTION_2026_11_20__ only the link, never the flags around it.
+        try { com.oshi.desktop.ui.runUiCli(linkArgs) } finally { com.oshi.desktop.ui.LaunchSplash.dismiss() }
         return
     }
     if (args.contains("--ui") || args.contains(com.oshi.desktop.ui.LoginItem.HIDDEN_FLAG)) {

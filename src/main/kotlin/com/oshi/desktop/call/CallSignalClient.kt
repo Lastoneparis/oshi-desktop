@@ -126,7 +126,7 @@ class CallSignalClient(
      * The signing clock, epoch ms. Injectable ONLY so a test can reproduce the contract's
      * fixed-timestamp vectors byte for byte (docs/CALL_PUSH_AUTH_CONTRACT.md §6).
      */
-    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val clockMs: () -> Long = { com.oshi.desktop.net.ServerClock.nowMs() },
     /** Contract §7: the server's enforce-readiness report counts traffic per UA. */
     private val userAgent: String = defaultUserAgent(),
 ) {
@@ -160,7 +160,7 @@ class CallSignalClient(
      * is: the envelope's own `timestamp` field is derived from it, and a builder that reads
      * the clock cannot be asserted against a byte shape.
      */
-    fun sendSignal(envelope: CallSignalEnvelope, nowMs: Long = System.currentTimeMillis()): Post {
+    fun sendSignal(envelope: CallSignalEnvelope, nowMs: Long = com.oshi.desktop.net.ServerClock.nowMs()): Post {
         val body = envelope.encode(nowMs).toByteArray(Charsets.UTF_8)
         val (code, text) = request("POST", "/signal", null, body, "application/json")
         if (code == -1) return Post.Refused(-1, "the call server was not reachable: $text")
@@ -288,6 +288,35 @@ class CallSignalClient(
     /** `GET` headers for [path] (empty body) — `/voip/turn-creds`, the WS upgrade. Empty when unsigned. */
     fun signedGetHeaders(path: String): Map<String, String> = webSocketUpgradeHeaders(path)
 
+    /**
+     * __CALL_WAKE_2026_11_22__ Callee: tell the call server we ring for [callId]. Recorded
+     * for the caller's `GET /call-reach`, never forwarded (an old client would read an
+     * unknown sealed signal as an offer).
+     */
+    fun reportRinging(myAddress: String, callerAddress: String, callId: String): Boolean {
+        if (callId.isEmpty() || callerAddress.isEmpty()) return false
+        val body = JSONObject()
+            .put("sender", base64Url(myAddress))
+            .put("recipient", base64Url(callerAddress))
+            .put("callId", callId)
+            .put("type", CallReach.RINGING_TYPE)
+            .put("signal", CallReach.RINGING_PLACEHOLDER)
+            .toString().toByteArray(Charsets.UTF_8)
+        return request("POST", "/signal", null, body, "application/json").first in 200..299
+    }
+
+    /**
+     * __CALL_WAKE_2026_11_22__ Caller: has the callee's phone got [callId]? null when the
+     * server does not know the route (before the deploy) or the call.
+     */
+    fun reach(myAddress: String, callId: String): CallReach? {
+        if (callId.isEmpty()) return null
+        val query = "me=" + java.net.URLEncoder.encode(base64Url(myAddress), "UTF-8")
+        val (code, text) = request("GET", "/call-reach/" + java.net.URLEncoder.encode(callId, "UTF-8"), query, null, null)
+        if (code != 200) return null
+        return CallReach.fromServer(runCatching { JSONObject(text).optString("state") }.getOrNull())
+    }
+
     /** `POST /api/call/ping` — is the call server there at all. */
     fun ping(): Boolean = request("POST", "/ping", null, ByteArray(0), "application/json").first in 200..299
 
@@ -321,7 +350,12 @@ class CallSignalClient(
         contentType?.let { builder.header("Content-Type", it) }
         builder.method(method, publisher)
         return try {
+            val sentAt = System.currentTimeMillis()
             val resp = http.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+            // __CALL_CLOCK_SKEW_DESKTOP_2026_11_21__ learn server − local from every answer.
+            com.oshi.desktop.net.ServerClock.observeHeader(
+                resp.headers().firstValue("date").orElse(null), sentAt, System.currentTimeMillis(),
+            )
             resp.statusCode() to (resp.body() ?: "")
         } catch (e: Exception) {
             // -1 is "never reached the server", kept distinct from every HTTP answer for

@@ -65,6 +65,8 @@ object AttachmentPanelSpec {
         POLL(Glyph.POLL, null, Color(0xFF1AA8D9)),
         VIDEO_NOTE(Glyph.CAMERA, null, Color(0xFF1AB3AD)),
         DISGUISE(Glyph.MASK, null, Color(0xFFED4D4D)),
+        /** __DESKTOP_1_6_PARITY__ "Ping a place": a point picked on the map (no GPS here). */
+        LOCATION(Glyph.MAP_PIN, null, Color(0xFF2EB85C)),
     }
 
     /**
@@ -80,6 +82,7 @@ object AttachmentPanelSpec {
         videoNote: Boolean,
         disguise: Boolean,
         camera: Boolean = false,
+        location: Boolean = false,
     ): List<Tile> = buildList {
         if (attachEnabled) {
             add(Tile.GALLERY)
@@ -87,6 +90,9 @@ object AttachmentPanelSpec {
             add(Tile.FILE)
             if (gif) add(Tile.GIF)
             if (contact) add(Tile.CONTACT)
+            // A place is a text payload, not an attachment, but the phones put it in the same
+            // panel; it follows the attach gate so a blocked or bot lane does not offer it.
+            if (location) add(Tile.LOCATION)
             if (poll) add(Tile.POLL)
             if (videoNote) add(Tile.VIDEO_NOTE)
         }
@@ -103,6 +109,7 @@ object AttachmentPanelSpec {
         Tile.POLL -> t("attach.option.poll")
         Tile.VIDEO_NOTE -> t("attach.option.video_note")
         Tile.DISGUISE -> t("disguise.photo.short")
+        Tile.LOCATION -> t("location.share")
     }
 }
 

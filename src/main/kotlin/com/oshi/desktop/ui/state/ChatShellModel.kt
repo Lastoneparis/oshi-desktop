@@ -154,10 +154,23 @@ class ChatShellModel(
     private var sendSerial: Int = 0
     /** __GROUP_PARITY_2026_09_23__ the message the next send replies to, and in which conversation. */
     private var replyTarget: Pair<String, com.oshi.desktop.msg.ReplyEnvelope.Quote>? = null
+    /**
+     * __GROUP_COMMENTS_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2.12.6: the comment thread open beside
+     * the group (group id, post id), its own draft and the comment it replies to. Closed when
+     * the conversation changes.
+     */
+    private var commentsFor: Pair<String, String>? = null
+    private var commentDraft: String = ""
+    private var commentReplyTo: String? = null
+    private var commentBusy: Boolean = false
     /** __GROUP_PARITY_2026_09_23__ group id → member key → typing-until (epoch ms). */
     private val groupTyping = HashMap<String, HashMap<String, Long>>()
     private var busy: Boolean = false
     private var notice: Notice? = null
+    /** __GROUP_INFO_SETTINGS_2026_11_20__ the public-link confirmation, and the link editor's state. */
+    private var publicJoin: PublicJoinState? = null
+    private var linkBusy: Boolean = false
+    private var linkResult: LinkResult? = null
     /** Account-pane outcome for the non-destructive V2 archive actions. */
     private var syncNotice: Notice? = null
     /** More-pane outcome for the encrypted `.oshiexport` export/import. */
@@ -235,7 +248,16 @@ class ChatShellModel(
         client.onGroupEvent = { r -> previousGroupEvent(r); publish() }
         val previousGroupContent = client.onGroupContentChanged
         client.onGroupContentChanged = { gid -> previousGroupContent(gid); publish() }
+        // __GROUP_RESEND_2026_11_25__ "Sent to X of Y" moves as the resend queue reaches members.
+        val previousDelivery = client.onGroupDeliveryChanged
+        client.onGroupDeliveryChanged = { previousDelivery(); publish() }
+        // __GROUP_COMMENTS_2026_11_21__ a comment repaints (counts, open thread) and notifies only
+        // when the client says so (§2.12.5: a reply to my comment, or a mention of me).
+        val previousComment = client.onComment
+        client.onComment = { m, notify -> previousComment(m, notify); onComment(m, notify) }
         client.onLoRaStatusChanged = { publish() }
+        // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ radio status, contacts, channels, a join, a send state.
+        client.onMeshCoreChanged = { publish() }
         // __PROFILE_PHOTOS_DESKTOP_2027__ a contact's new picture repaints the list and header.
         client.photos.addChangeListener { publish() }
         com.oshi.desktop.store.PrivacyPreferences.addChangeListener(photoPrivacyListener)
@@ -279,6 +301,27 @@ class ChatShellModel(
 
     /** Re-read the stores and republish. Cheap enough to call on every change. */
     fun refresh() = publish()
+
+    /** __GROUP_RESEND_2026_11_25__ "Retry now" on a group message some members have not received. */
+    fun retryGroupDelivery(messageId: String) = client.retryGroupDelivery(messageId)
+
+    /** __MESHCORE_INTEROP_DESKTOP_2026_11_25__ What a MeshCore thread says about itself, and its byte budget. */
+    private fun meshCoreInfo(id: String): MeshCoreThreadInfo {
+        val channel = com.oshi.desktop.lora.MeshCoreThread.isChannelKey(id)
+        val public = channel && client.meshCoreIsPublicChannel(id)
+        return MeshCoreThreadInfo(
+            isChannel = channel,
+            note = t("pc.meshcore.notE2e"),
+            detail = when {
+                !channel -> t("pc.meshcore.threadDetail")
+                public -> t("pc.meshcore.publicChannelDetail")
+                else -> t("pc.meshcore.privateChannelDetail")
+            },
+            maxBytes = if (channel) com.oshi.desktop.lora.MeshCoreText.channelMaxBytes(client.meshCoreLink()?.selfName)
+                else com.oshi.desktop.lora.MeshCoreText.DM_MAX_BYTES,
+            radioConnected = client.meshCoreReady,
+        )
+    }
 
     /** The reach badge as of [nowMs]: mesh peers (drops held a few seconds) and LoRa nodes. */
     fun networkBadge(nowMs: Long): NetworkBadge {
@@ -485,6 +528,13 @@ class ChatShellModel(
      * the network, and a list click that blocks on a bundle fetch is a list click that
      * freezes the window on a slow relay.
      */
+    /**
+     * __LINUX_NOTIFICATION_CLICK_2026_11_21__ The conversation the latest notification was about,
+     * so clicking that notification opens it (notify-send's default action on Linux).
+     */
+    @Volatile var lastNotifiedConversationId: String? = null
+        private set
+
     fun select(id: String?) {
         val kind = id?.let { kindOf(it) }
         var stopTyping: String? = null
@@ -498,6 +548,7 @@ class ChatShellModel(
             pane = Pane.CONVERSATION
             draftText = ""
             replyTarget = null
+            if (commentsFor?.first != id) { commentsFor = null; commentDraft = ""; commentReplyTo = null }
             notice = null
             reach = Reach.UNKNOWN
             unreadAtOpen = if (id != null) unread[id] ?: 0 else 0
@@ -554,7 +605,7 @@ class ChatShellModel(
         // Typing is ephemeral: it never freezes the editor or creates a message-status claim.
         // __GROUP_E2E_V2_2026_09_23__ a group gets the group typing fan-out (skipped over 20 members).
         // __TYPING_PRIVACY_2027__ switched off: nothing leaves, neither start nor stop.
-        if (!client.typingIndicatorsEnabled) return
+        if (!com.oshi.desktop.store.StrictMode.typing(client.typingIndicatorsEnabled)) return // __STRICT_MODE_2026_11_22__
         val group = kindOf(peer) == ConversationKind.GROUP
         worker.execute { runCatching { if (group) client.sendGroupTyping(peer, typing) else client.sendTyping(peer, typing) } }
     }
@@ -645,6 +696,7 @@ class ChatShellModel(
         worker.execute {
             val result = try {
                 if (group) groupSendResult(client.sendGroupText(target, text, quote, mentions))
+                else if (kindOf(target) == ConversationKind.MESHCORE) meshCoreSendResult(client.meshCoreSend(target, text))
                 else directSendResult(client.send(target, text, quote))
             } catch (e: Exception) {
                 synchronized(lock) {
@@ -694,9 +746,13 @@ class ChatShellModel(
     }
 
     /** Who a sender is, as THIS device names them: me, our contact alias, their nickname, or a short key. */
-    private fun senderLabel(key: String): String =
-        if (com.oshi.desktop.group.GroupIdentity.sameIdentity(key, client.address)) "me"
-        else client.contacts.get(key)?.label(short(key)) ?: short(key)
+    private fun senderLabel(key: String): String = when {
+        // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ a channel author is only the name their app wrote.
+        key.startsWith(OshiClient.MESHCORE_NAME_PREFIX) -> key.removePrefix(OshiClient.MESHCORE_NAME_PREFIX)
+        com.oshi.desktop.lora.MeshCoreThread.isContactKey(key) -> client.meshCoreDisplayName(key)
+        com.oshi.desktop.group.GroupIdentity.sameIdentity(key, client.address) -> "me"
+        else -> client.contacts.get(key)?.label(short(key)) ?: short(key)
+    }
 
     private fun quoteRow(q: com.oshi.desktop.msg.ReplyEnvelope.Quote): QuoteRow = QuoteRow(
         messageId = q.originalMessageId,
@@ -754,13 +810,21 @@ class ChatShellModel(
 
         val group = kindOf(target) == ConversationKind.GROUP
         worker.execute {
+            val sentBytes = file.length()
+            // __OWN_VOICE_NOTE_BUBBLE_2026_11_21__ A file made only to be sent (a voice note, a marked-up
+            // camera photo) lives in `media-tmp/` and is deleted after the send — but the outgoing row
+            // keeps the path it was sent from as its `localRef`, so our OWN bubble became "the decrypted
+            // file is not at that path any more" the moment it left (seen in the running app, 21/11),
+            // and a retry after a failed upload had nothing to resend. Keep a SEALED copy in `media/`
+            // (as a received attachment is kept) and send from it; only the plaintext temp is deleted.
+            val source = if (discardAfterSend) keepSealedCopy(file) ?: file else file
             val result = try {
                 // __GROUP_E2E_V2_2026_09_23__ group media: one sealed file, one blob per member (spec §4).
-                if (group) client.sendGroupFile(target, file, videoNote = videoNote)?.let(::groupSendResult)
+                if (group) client.sendGroupFile(target, source, videoNote = videoNote)?.let(::groupSendResult)
                     ?: SendResult(t("desktop.group.media.refused"), Severity.ERROR, keepDraft = false)
-                else directSendResult(client.sendFile(target, file, mediaType, videoNote, viewOnce = viewOnce))
+                else directSendResult(client.sendFile(target, source, mediaType, videoNote, viewOnce = viewOnce))
             } catch (e: Exception) {
-                if (discardAfterSend) runCatching { file.delete() }
+                if (discardAfterSend) { runCatching { file.delete() }; if (source != file) runCatching { source.delete() } }
                 synchronized(lock) {
                     busy = false
                     notice = Notice(t("conv.n.attach_failed", "${e.javaClass.simpleName}: ${e.message}"), Severity.ERROR)
@@ -772,7 +836,7 @@ class ChatShellModel(
                 busy = false
                 notice = Notice(
                     if (result.severity == Severity.OK)
-                        t("conv.n.file_sent", file.name, com.oshi.desktop.ui.components.humanBytes(file.length()))
+                        t("conv.n.file_sent", file.name, com.oshi.desktop.ui.components.humanBytes(sentBytes))
                     else result.text,
                     result.severity,
                 )
@@ -781,6 +845,17 @@ class ChatShellModel(
             publish()
         }
     }
+
+    /**
+     * __OWN_VOICE_NOTE_BUBBLE_2026_11_21__ [file] sealed into `media/sent/<random>/<same name>` (the
+     * name is what travels as the attachment's filename, so it is kept), or null when it cannot be
+     * written — then the send goes ahead from the temp file as before.
+     */
+    private fun keepSealedCopy(file: File): File? = runCatching {
+        val out = File(File(File(client.mediaDir, "sent"), java.util.UUID.randomUUID().toString().take(12)), file.name)
+        client.mediaVault.sealingStream(out).use { sink -> file.inputStream().use { it.copyTo(sink) } }
+        out
+    }.getOrNull()
 
     /**
      * Send one contact INTO the open conversation — PARITY.md row 0.19's third payload.
@@ -852,6 +927,67 @@ class ChatShellModel(
     }
 
     /**
+     * __DESKTOP_1_6_PARITY__ "Ping a place" into the open 1:1 — the point chosen on the map.
+     * Direct conversations only for now: a group fan-out of a place (iOS offers one in its
+     * group composer) has not been built or checked against Android's group renderer.
+     */
+    fun sendLocationPing(latitude: Double, longitude: Double, address: String?) {
+        val target = synchronized(lock) {
+            val id = selectedId
+            if (id == null || busy || kindOf(id) != ConversationKind.DIRECT || !composerFor(id).enabled) null
+            else { busy = true; id }
+        } ?: return
+        publish()
+        worker.execute {
+            val outcome = runCatching { client.sendLocationPing(target, latitude, longitude, address) }
+            synchronized(lock) {
+                busy = false
+                notice = outcome.fold(
+                    { o -> directSendResult(o).let { r -> Notice(if (r.severity == Severity.OK) t("location.shared") else r.text, r.severity) } },
+                    { e -> Notice(t("conv.error.network") + " (" + e.javaClass.simpleName + ")", Severity.ERROR) },
+                )
+            }
+            publish()
+        }
+    }
+
+    /**
+     * __DESKTOP_1_6_PARITY__ The safety check-in of the open 1:1: start (`on`, with the
+     * interval), confirm (`ok`, "I'm alive") or stop (`off`). The client already sent all
+     * three from the REPL (`/alive`); this is the window's control for it.
+     */
+    fun sendAliveCheckIn(kind: com.oshi.desktop.msg.AliveCheckInPayload.Kind, intervalSeconds: Long) {
+        val target = synchronized(lock) {
+            val id = selectedId
+            if (id == null || busy || kindOf(id) != ConversationKind.DIRECT || !composerFor(id).enabled) null
+            else { busy = true; id }
+        } ?: return
+        publish()
+        worker.execute {
+            val outcome = runCatching { client.sendAliveCheckIn(target, kind, intervalSeconds) }
+            synchronized(lock) {
+                busy = false
+                notice = outcome.fold(
+                    { o ->
+                        directSendResult(o).let { r ->
+                            Notice(
+                                if (r.severity != Severity.OK) r.text else when (kind) {
+                                    com.oshi.desktop.msg.AliveCheckInPayload.Kind.ENABLED -> t("alive.summary.started")
+                                    com.oshi.desktop.msg.AliveCheckInPayload.Kind.DISABLED -> t("alive.summary.stopped")
+                                    com.oshi.desktop.msg.AliveCheckInPayload.Kind.CONFIRMED -> t("alive.summary.confirmed")
+                                },
+                                r.severity,
+                            )
+                        }
+                    },
+                    { e -> Notice(t("conv.error.network") + " (" + e.javaClass.simpleName + ")", Severity.ERROR) },
+                )
+            }
+            publish()
+        }
+    }
+
+    /**
      * Open a conversation with a pasted OSHI code — the window's half of pairing.
      *
      * There is no camera here and there is not going to be one (`DesktopLimits.MISSING`), so
@@ -886,6 +1022,9 @@ class ChatShellModel(
     }
 
     fun startConversation(raw: String) {
+        // __GROUP_INFO_SETTINGS_2026_11_20__ a PUBLIC group link (…/g/<handle>): looked up, then
+        // confirmed in a dialog — never joined on paste alone (GROUP_INFO_SETTINGS_SPEC §3.1).
+        if (com.oshi.desktop.group.GroupPublicLink.parse(raw) != null) { openPublicLink(raw); return }
         // __GROUP_PARITY_2026_09_23__ a pasted or scanned GROUP invite joins the group instead.
         if (com.oshi.desktop.group.GroupInvite.parse(raw) != null) {
             val (outcome, gid) = client.joinGroupFromInvite(raw)
@@ -1648,6 +1787,147 @@ class ChatShellModel(
         }
     }
 
+    // ================================================================ __GROUP_INFO_SETTINGS_2026_11_20__
+
+    private fun groupSettingsView(g: com.oshi.desktop.group.GroupDefinition): GroupSettingsView {
+        val admin = g.isAdmin(client.address)
+        val s = g.effectiveSettings
+        fun memberRow(m: com.oshi.desktop.group.GroupMember) = GroupMemberRow(
+            address = m.publicKey,
+            label = client.contacts.get(m.publicKey)?.label(m.alias?.takeIf { it.isNotBlank() } ?: short(m.publicKey))
+                ?: m.alias?.takeIf { it.isNotBlank() } ?: short(m.publicKey),
+            isAdmin = m.isAdmin,
+            isCreator = GroupIdentity.sameIdentity(m.publicKey, g.adminPublicKey),
+            self = GroupIdentity.sameIdentity(m.publicKey, client.address),
+            blocked = client.contacts.isBlocked(m.publicKey),
+        )
+        val nameOf: (String) -> String = { key ->
+            if (GroupIdentity.sameIdentity(key, client.address)) t("gs_you")
+            else g.members.firstOrNull { GroupIdentity.sameIdentity(it.publicKey, key) }?.let { memberRow(it).label }
+                ?: client.contacts.get(key)?.label(short(key)) ?: short(key)
+        }
+        return GroupSettingsView(
+            isAdmin = admin,
+            type = g.type,
+            settings = s,
+            publicLink = s.handle?.takeIf { s.isPublic }?.let(com.oshi.desktop.group.GroupPublicLink::link),
+            canPost = g.mayPost(client.address),
+            dissolved = g.isDissolved,
+            admins = g.members.filter { it.isAdmin }.map(::memberRow)
+                .sortedWith(compareByDescending<GroupMemberRow> { it.isCreator }.thenBy { it.label.lowercase() }),
+            banned = if (!admin) emptyList() else g.evictedMemberKeys.map { BannedRow(it, nameOf(it)) },
+            events = if (!admin) emptyList() else client.groupEvents(g.groupId).asReversed().map { e ->
+                EventRow(eventSentence(e, nameOf(e.actor), nameOf), stamp(e.atMs))
+            },
+            welcomeShown = client.groupWelcomeShown(g.groupId),
+            linkBusy = linkBusy,
+            linkResult = linkResult,
+        )
+    }
+
+    fun setGroupType(groupId: String, type: com.oshi.desktop.group.GroupType) = runGroupInfoChange("type") { client.setGroupType(groupId, type) }
+    fun setGroupPostPolicy(groupId: String, p: com.oshi.desktop.group.GroupSettings.PostPolicy) = runGroupInfoChange("post") { client.setGroupPostPolicy(groupId, p) }
+    fun setGroupReactions(groupId: String, mode: com.oshi.desktop.group.GroupSettings.ReactionMode, allowed: List<String>) =
+        runGroupInfoChange("reactions") { client.setGroupReactions(groupId, mode, allowed) }
+    fun setGroupWelcome(groupId: String, text: String) = runGroupInfoChange("welcome") { client.setGroupWelcome(groupId, text) }
+    fun setGroupAdminDMs(groupId: String, on: Boolean) = runGroupInfoChange("dms") { client.setGroupAdminDMs(groupId, on) }
+    /** __GROUP_COMMENTS_2026_11_21__ §2.12.1 the Comments switch. */
+    fun setGroupComments(groupId: String, on: Boolean) = runGroupInfoChange("comments") { client.setGroupComments(groupId, on) }
+    fun resetGroupInviteLink(groupId: String) = runGroupInfoChange("link") { client.resetGroupInviteLink(groupId) }
+    fun unbanGroupMember(groupId: String, key: String) = runGroupInfoChange("unban") { client.unbanGroupMember(groupId, key) }
+    fun setGroupPrivate(groupId: String) {
+        synchronized(lock) { linkResult = null }
+        runGroupInfoChange("link") { client.setGroupPrivate(groupId) }
+    }
+
+    /** §4.3 Public + handle: the registry first, the broadcast only on success. Network: on the worker. */
+    fun setGroupPublic(groupId: String, handle: String, showPreview: Boolean) {
+        synchronized(lock) { linkBusy = true; linkResult = null }
+        publish()
+        worker.execute {
+            val r = runCatching { client.setGroupPublic(groupId, handle, showPreview) }.getOrDefault(OshiClient.PublicLinkOutcome.FAILED)
+            synchronized(lock) {
+                linkBusy = false
+                linkResult = when (r) {
+                    OshiClient.PublicLinkOutcome.OK -> LinkResult.SAVED
+                    OshiClient.PublicLinkOutcome.TAKEN -> LinkResult.TAKEN
+                    OshiClient.PublicLinkOutcome.INVALID -> LinkResult.INVALID
+                    OshiClient.PublicLinkOutcome.FAILED, OshiClient.PublicLinkOutcome.NOT_ADMIN -> LinkResult.FAILED
+                }
+            }
+            refresh()
+        }
+    }
+
+    /** The link editor closed: its last answer is not news any more. */
+    fun clearGroupLinkResult() { synchronized(lock) { linkResult = null }; publish() }
+
+    /** §2.9 "Delete for everyone" (admin). */
+    fun dissolveGroup(groupId: String) {
+        worker.execute {
+            val ok = runCatching { client.dissolveGroup(groupId) }.getOrDefault(false)
+            synchronized(lock) {
+                if (ok && selectedId == groupId) selectedId = null
+                notice = if (ok) Notice(t("conversation.deleted"), Severity.OK) else Notice(t("conv.n.group_delete_failed"), Severity.ERROR)
+            }
+            refresh()
+        }
+    }
+
+    /** §2.9 "Delete for me": leave (members are told), then the group and its messages go from here. */
+    fun deleteGroupForMe(groupId: String) {
+        worker.execute {
+            val ok = runCatching { client.deleteGroupForMe(groupId) }.getOrDefault(false)
+            synchronized(lock) {
+                if (ok && selectedId == groupId) selectedId = null
+                notice = if (ok) Notice(t("conversation.deleted"), Severity.OK) else Notice(t("conv.n.group_delete_failed"), Severity.ERROR)
+            }
+            refresh()
+        }
+    }
+
+    /** §3.1: resolve a public link, then wait for the person's answer in [ShellState.publicJoin]. */
+    fun openPublicLink(raw: String) {
+        val parsed = com.oshi.desktop.group.GroupPublicLink.parse(raw)
+        if (parsed !is com.oshi.desktop.group.GroupPublicLink.Parsed.Handle) {
+            synchronized(lock) { publicJoin = PublicJoinState.Problem(null, t("gs_link_invalid")) }
+            publish(); return
+        }
+        synchronized(lock) { publicJoin = PublicJoinState.Loading(parsed.handle); destination = Destination.MESSAGES }
+        publish()
+        worker.execute {
+            val r = runCatching { client.lookupPublicGroup(raw) }.getOrDefault(OshiClient.PublicLookup.Failed)
+            synchronized(lock) {
+                if (publicJoin?.handle != parsed.handle) return@synchronized   // dismissed meanwhile
+                publicJoin = when (r) {
+                    is OshiClient.PublicLookup.Found -> PublicJoinState.Found(
+                        parsed.handle, r.result.preview?.name, r.result.preview?.description, r.result.preview?.memberCount, r.result,
+                    )
+                    OshiClient.PublicLookup.NotFound -> PublicJoinState.Problem(parsed.handle, t("gs_link_not_found"))
+                    OshiClient.PublicLookup.Invalid -> PublicJoinState.Problem(parsed.handle, t("gs_link_invalid"))
+                    OshiClient.PublicLookup.Failed -> PublicJoinState.Problem(parsed.handle, t("desktop.group.settings.lookup_failed"))
+                }
+            }
+            publish()
+        }
+    }
+
+    fun dismissPublicJoin() { synchronized(lock) { publicJoin = null }; publish() }
+
+    /** The person said Join: only now does anything reach the group's admins. */
+    fun confirmPublicJoin() {
+        val found = synchronized(lock) { (publicJoin as? PublicJoinState.Found).also { publicJoin = null } } ?: return publish()
+        publish()
+        worker.execute {
+            val sent = runCatching { client.requestPublicJoin(found.result) }.getOrDefault(0)
+            synchronized(lock) {
+                notice = if (sent > 0) Notice(t("gs_join_request_sent"), Severity.OK)
+                else Notice(t("desktop.group.settings.lookup_failed"), Severity.ERROR)
+            }
+            publish()
+        }
+    }
+
     private fun runGroupInfoChange(what: String, change: () -> com.oshi.desktop.group.GroupDefinition?) {
         synchronized(lock) { busy = true; notice = null }
         publish()
@@ -1789,6 +2069,7 @@ class ChatShellModel(
         // callback) and after the UI state update. A broken shell notification is never a
         // delivery failure, and it contains no decrypted text or sender metadata.
         if (shouldNotify) {
+            lastNotifiedConversationId = m.conversationId
             // __DESKTOP_PREVIEW_PARITY_2026_10_27__ The text leaves this object ONLY
             // with the switch on, and never for a control payload or a message its
             // sender revoked — a poll envelope quoted into notification history would
@@ -1800,12 +2081,134 @@ class ChatShellModel(
                 !m.isDeletedForEveryone &&
                 text != null &&
                 !com.oshi.desktop.msg.ControlPrefix.isControl(text)
+            // __DESKTOP_1_6_PARITY__ a place or a check-in has words of its own (the list's).
+            val readable = if (notificationPreviewEnabled() && !m.isDeletedForEveryone && text != null && !previewable)
+                ListPreview.of(m) { "" }.takeIf { it.kind == ListPreview.Kind.LOCATION || it.kind == ListPreview.Kind.ALIVE }?.text
+            else null
             if (previewable) {
-                onIncomingNotification(senderLabel(m.senderAddress), text)
+                // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ "Alice · #paris": who, and in which channel.
+                val who = if (com.oshi.desktop.lora.MeshCoreThread.isChannelKey(m.conversationId))
+                    senderLabel(m.senderAddress) + " · " + client.meshCoreDisplayName(m.conversationId)
+                else senderLabel(m.senderAddress)
+                onIncomingNotification(who, text)
+            } else if (readable != null) {
+                onIncomingNotification(senderLabel(m.senderAddress), readable)
             } else {
                 onIncomingNotification(null, null)
             }
         }
+    }
+
+    /**
+     * __GROUP_COMMENTS_2026_11_21__ A stored comment (poll thread). Never an unread badge, never
+     * the group's notification: only "<name> replied to your comment" when [notify].
+     */
+    private fun onComment(m: Message, notify: Boolean) {
+        publish()
+        if (!notify || client.conversationPrefs.isMuted(m.conversationId)) return
+        val open = synchronized(lock) { commentsFor?.let { it.first == m.conversationId } == true && windowVisible() }
+        if (open) return
+        lastNotifiedConversationId = m.conversationId
+        if (notificationPreviewEnabled()) {
+            onIncomingNotification(labelFor(m.conversationId, ConversationKind.GROUP), t("cm_notif_reply", senderLabel(m.senderAddress)))
+        } else onIncomingNotification(null, null)
+    }
+
+    /** §2.12.6 open the comments of [postId] in the selected group. */
+    fun openComments(postId: String) {
+        synchronized(lock) {
+            val gid = selectedId?.takeIf { kindOf(it) == ConversationKind.GROUP } ?: return
+            if (commentsFor != gid to postId) { commentDraft = ""; commentReplyTo = null }
+            commentsFor = gid to postId
+        }
+        publish()
+    }
+
+    fun closeComments() {
+        synchronized(lock) { commentsFor = null; commentDraft = ""; commentReplyTo = null }
+        publish()
+    }
+
+    fun setCommentDraft(text: String) {
+        synchronized(lock) { commentDraft = text }
+        publish()
+    }
+
+    /** Reply to one comment of the open thread ("Replying to <name>" above the composer). */
+    fun beginCommentReply(commentId: String) {
+        synchronized(lock) { if (commentsFor != null) commentReplyTo = commentId }
+        publish()
+    }
+
+    fun cancelCommentReply() {
+        synchronized(lock) { commentReplyTo = null }
+        publish()
+    }
+
+    /** Send the comment draft to the open thread. The draft stays on any refusal. */
+    fun sendComment() {
+        val job = synchronized(lock) {
+            val target = commentsFor ?: return
+            if (commentBusy || commentDraft.isBlank()) return
+            commentBusy = true
+            Triple(target, commentDraft, commentReplyTo)
+        }
+        publish()
+        val (target, text, replyTo) = job
+        worker.execute {
+            val r = runCatching { client.sendGroupComment(target.first, target.second, text, replyTo) }
+            synchronized(lock) {
+                commentBusy = false
+                val outcome = r.getOrNull()?.outcome
+                when (outcome) {
+                    OshiClient.CommentSendResult.Outcome.SENT -> { commentDraft = ""; commentReplyTo = null }
+                    OshiClient.CommentSendResult.Outcome.NOT_DELIVERED -> {
+                        commentDraft = ""; commentReplyTo = null
+                        notice = groupSendResult(r.getOrThrow().report!!).let { Notice(it.text, it.severity) }
+                    }
+                    OshiClient.CommentSendResult.Outcome.TOO_FAST -> notice = Notice(t("cm_too_fast"), Severity.ERROR)
+                    OshiClient.CommentSendResult.Outcome.EMPTY -> notice = Notice(t("conv.n.nothing_to_send"), Severity.INFO)
+                    OshiClient.CommentSendResult.Outcome.NOT_ALLOWED -> notice = Notice(t("cm_disabled"), Severity.ERROR)
+                    null -> notice = Notice(t("conv.n.send_failed", r.exceptionOrNull()?.message ?: ""), Severity.ERROR)
+                }
+            }
+            publish()
+        }
+    }
+
+    /** §2.12.6 the open thread, already decided: post, comments, composer state. */
+    private fun commentThreadView(group: com.oshi.desktop.group.GroupDefinition, postId: String): CommentThreadView {
+        val gid = group.groupId
+        val all = client.messages.messages(gid)
+        val post = all.firstOrNull { com.oshi.desktop.group.GroupMessageWire.sameMessageId(it.id, postId) }
+            ?.takeIf { it.commentOn == null && !it.isDeletedForEveryone && !it.hiddenLocally }
+        val comments = if (post == null) emptyList() else client.comments(gid, post.id).map { commentRow(it) }
+        val state = when {
+            post == null -> CommentThreadView.State.POST_UNAVAILABLE
+            !group.effectiveSettings.commentsActive || group.isDissolved || !group.isMember(client.address) -> CommentThreadView.State.DISABLED
+            else -> CommentThreadView.State.OPEN
+        }
+        val replying = commentReplyTo?.let { rid -> all.firstOrNull { com.oshi.desktop.group.GroupMessageWire.sameMessageId(it.id, rid) && it.commentOn != null } }
+        return CommentThreadView(
+            postId = postId,
+            post = post?.let { row(it) },
+            comments = comments,
+            state = state,
+            draft = commentDraft,
+            busy = commentBusy,
+            replyingTo = replying?.let {
+                QuoteRow(it.id, if (it.fromMe) t("common.you") else senderLabel(it.senderAddress),
+                    com.oshi.desktop.msg.ReplyEnvelope.quotableText(it.content, null))
+            },
+            canModerate = group.isAdmin(client.address),
+        )
+    }
+
+    /** A comment's row: a quote of the POST itself is not drawn inside its own thread (§2.12.2). */
+    private fun commentRow(m: Message): MessageRow {
+        val r = row(m)
+        val q = r.quote ?: return r
+        return if (m.commentOn != null && q.messageId.equals(m.commentOn, ignoreCase = true)) r.copy(quote = null) else r
     }
 
     /** Control payloads mutate the store silently; typing additionally drives a short-lived hint. */
@@ -1905,18 +2308,25 @@ class ChatShellModel(
         val summaryById = messageSummaries.associateBy { it.conversationId }
         val summaries = messageSummaries + client.groups.all()
             .filter { it.groupId !in summaryById }
-            .map { com.oshi.desktop.store.MessageStore.ConversationSummary(it.groupId, 0, null, it.lastActivityUnixMillis) }
+            .map { com.oshi.desktop.store.MessageStore.ConversationSummary(it.groupId, 0, null, it.lastActivityUnixMillis) } +
+            // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ the attached MeshCore radio's channels are rooms you
+            // are already in: listed from the moment the radio is connected, before anyone speaks.
+            client.meshCoreChannelKeys().filter { it !in summaryById }
+                .map { com.oshi.desktop.store.MessageStore.ConversationSummary(it, 0, null, 0L) }
         val rows = summaries.sortedByDescending { it.lastActivityMs }.map { summary ->
             val kind = kindOf(summary.conversationId)
             val groupDef = if (kind == ConversationKind.GROUP) client.groups.get(summary.conversationId) else null
+            val summaryPreview = listPreviewOf(summary.lastMessage)
             ConversationRow(
                 id = summary.conversationId,
                 label = labelFor(summary.conversationId, kind),
                 kind = kind,
                 messageCount = summary.messageCount,
                 lastActivityMs = summary.lastActivityMs,
-                lastActivity = stamp(summary.lastActivityMs),
-                preview = previewOf(summary.lastMessage),
+                // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ a radio channel nobody has spoken in yet has no time.
+                lastActivity = if (summary.lastActivityMs <= 0L) "" else stamp(summary.lastActivityMs),
+                preview = summaryPreview.text,
+                previewKind = summaryPreview.kind,
                 unread = unread[summary.conversationId] ?: 0,
                 mentionedYou = summary.conversationId in mentionedYou,
                 pictureBase64 = groupDef?.groupPictureBase64
@@ -1956,6 +2366,7 @@ class ChatShellModel(
                 // pin, which is both phones' rule. Nothing else may pin at all.
                 // __DESKTOP_OFFLINE_ONLY_2026_10_29__
                 offlineOnly = client.offlineOnly.isOfflineOnly(id),
+                alive = if (kind == ConversationKind.DIRECT) AliveState.from(client.history(id)) else AliveState.NONE,
                 offlineOnlyConfirmed = if (!client.offlineOnly.isOfflineOnly(id)) null else
                     com.oshi.desktop.msg.OfflineOnlyPayload.confirmationSummary(
                         confirmed = client.offlineOnly.confirmedCount(id),
@@ -1995,7 +2406,9 @@ class ChatShellModel(
                         // in a grid a person reads. `content` is where the real name is
                         // (`receiveMedia` sets it to `key.filename`); the path's name is
                         // only the fallback for a row that has none.
-                        fileName = m.content?.takeIf { it.isNotBlank() } ?: java.io.File(ref).name,
+                        // __FILENAME_FORMAT_CHARS_2026_11_20__ cleaned like the bubble's: a raw
+                        // "invoice\u202Egpj.exe" displayed here as "invoiceexe.jpg".
+                        fileName = m.content?.takeIf { it.isNotBlank() }?.let { com.oshi.desktop.store.SafeFileName.sanitize(it) } ?: java.io.File(ref).name,
                         stamp = stamp(m.sentAtMs),
                         fromMe = m.fromMe,
                     )
@@ -2049,16 +2462,29 @@ class ChatShellModel(
                 reach = if (kind == ConversationKind.DIRECT) reach else Reach.NOT_APPLICABLE,
                 reachLabel = reachLabel(if (kind == ConversationKind.DIRECT) reach else Reach.NOT_APPLICABLE),
                 peerTyping = kind == ConversationKind.DIRECT && (typingUntilMs[id] ?: 0L) > System.currentTimeMillis(),
-                messages = client.history(id).map { row(it) },
+                messages = client.history(id).let { rows ->
+                    // __GROUP_COMMENTS_2026_11_21__ §2.12.6: a bar under every post of an Active group.
+                    val active = group?.effectiveSettings?.commentsActive == true && !group.isDissolved
+                    val counts = if (active) client.commentCounts(id) else emptyMap()
+                    rows.map { m ->
+                        val r = row(m)
+                        if (active && !m.isDeletedForEveryone && group!!.isAdmin(m.senderAddress)) {
+                            r.copy(comments = counts[m.id.uppercase(java.util.Locale.ROOT)] ?: 0)
+                        } else r
+                    }
+                },
+                commentThread = commentsFor?.takeIf { it.first == id && group != null }?.let { commentThreadView(group!!, it.second) },
                 composer = composerFor(id),
                 // __BOT_E2E_2026_09_23__ BOT_SEAL_SPEC.md §3: say how the LATEST bot post was
                 // protected. Rows stored before bot-seal-v1 carry no bot transport = legacy.
+                meshCore = if (kind != ConversationKind.MESHCORE) null else meshCoreInfo(id),
                 botSealing = if (kind != ConversationKind.BOT) null else
                     client.history(id).lastOrNull { !it.fromMe }?.let {
                         com.oshi.desktop.bot.BotEnvelope.Sealing.fromTransport(it.transport)
                             ?: com.oshi.desktop.bot.BotEnvelope.Sealing.NONE
                     },
                 unreadAtOpen = unreadAtOpen,
+                groupSettings = group?.let { groupSettingsView(it) },
             )
         }
         return ShellState(
@@ -2114,6 +2540,7 @@ class ChatShellModel(
             sendSerial = sendSerial,
             busy = busy,
             notice = notice,
+            publicJoin = publicJoin,
         )
     }
 
@@ -2131,7 +2558,7 @@ class ChatShellModel(
         // revoked. PARITY.md row 0.18 is the authority for the delete existing at all; this
         // is about never rendering past it.
         body = when {
-            m.isDeletedForEveryone -> "(deleted)"
+            m.isDeletedForEveryone -> t("message.deleted_for_everyone")
             // __DESKTOP_CALL_UI_2026_09_23__ a call-history row carries a KEY; draw it localized.
             com.oshi.desktop.msg.CallSummary.isCallSummary(m.content) -> com.oshi.desktop.msg.CallSummary.render(m.content!!) { t(it) }
             env != null -> env.content
@@ -2145,6 +2572,9 @@ class ChatShellModel(
             // through to `content`, which is why a stored poll printed as raw JSON — and that
             // is exactly what would happen again if `poll` were drawn and this line were not.
             com.oshi.desktop.msg.PollPayload.isPoll(m.content) -> ""
+            // __DESKTOP_1_6_PARITY__ a place draws a map card; a check-in its sentence.
+            com.oshi.desktop.place.LocationPayload.decode(m.content.orEmpty()) != null -> ""
+            com.oshi.desktop.msg.AliveCheckInPayload.isEvent(m.content.orEmpty()) -> "\uD83D\uDC93 " + ListPreview.of(m) { "" }.text
             else -> m.content ?: "(deleted)"
         },
         quote = env?.quote?.let(::quoteRow),
@@ -2160,6 +2590,15 @@ class ChatShellModel(
         // OUR receipt bookkeeping, and painting it beside a bubble somebody else sent reads
         // as a claim about THEIR delivery, which this client knows nothing about.
         status = if (m.fromMe) m.deliveryStatus.wire else null,
+        // __GROUP_RESEND_2026_11_25__ not "Sent" while group members are still owed it.
+        partialDelivery = if (!m.fromMe) null else client.groupDeliveryOf(m.id)?.let { e ->
+            PartialDeliveryRow(
+                label = t("group.sent_partial", e.delivered, e.total),
+                detail = (if (e.gaveUp) t("group.sent_partial.gave_up", e.pending.size) else t("group.sent_partial.body", e.pending.size)) +
+                    "\n" + e.pending.map { senderLabel(it) }.sorted().take(20).joinToString(", "),
+                gaveUp = e.gaveUp,
+            )
+        },
         failed = m.fromMe && m.deliveryStatus == DeliveryStatus.FAILED,
         coverWaiting = m.fromMe && m.deliveryStatus == DeliveryStatus.PENDING &&
             m.transport == com.oshi.desktop.app.CoverOutbox.TRANSPORT_WAITING,
@@ -2172,6 +2611,10 @@ class ChatShellModel(
         reactionKeys = m.reactions.keys.sorted(),
         // __DESKTOP_POLLS_2026_10_29__ Decoded on every publish; see [PollCardRow].
         poll = if (m.isDeletedForEveryone) null else pollCard(m.content),
+        location = if (m.isDeletedForEveryone) null else com.oshi.desktop.place.LocationPayload.decode(m.content.orEmpty())?.let { p ->
+            LocationCardRow(p.latitude, p.longitude, p.address?.takeIf { it.isNotBlank() }, p.isLive && p.liveState(System.currentTimeMillis()) == com.oshi.desktop.place.LiveState.LIVE,
+                p.remainingMs(System.currentTimeMillis()))
+        },
         videoNote = !m.isDeletedForEveryone && m.videoNote && m.mediaType == com.oshi.desktop.store.MediaType.VIDEO,
         mediaDurationMs = m.mediaDurationMs,
         sentAtMs = m.sentAtMs,
@@ -2353,44 +2796,44 @@ class ChatShellModel(
         com.oshi.desktop.msg.ReplyEnvelope.isWrapped(m.content) ->
             com.oshi.desktop.msg.ReplyEnvelope.unwrap(m.content)?.content ?: m.content.orEmpty()
         com.oshi.desktop.msg.CallSummary.isCallSummary(m.content) -> com.oshi.desktop.msg.CallSummary.render(m.content!!) { t(it) }
+        com.oshi.desktop.place.LocationPayload.decode(m.content.orEmpty()) != null ||
+            com.oshi.desktop.msg.AliveCheckInPayload.isEvent(m.content.orEmpty()) -> ListPreview.of(m) { "" }.let { p ->
+                val loc = com.oshi.desktop.place.LocationPayload.decode(m.content.orEmpty())
+                if (loc != null) "\uD83D\uDCCD " + p.text + " (" + "%.5f, %.5f".format(java.util.Locale.ROOT, loc.latitude, loc.longitude) + ")"
+                else "\uD83D\uDC93 " + p.text
+            }
         com.oshi.desktop.msg.PollPayload.isPoll(m.content) -> com.oshi.desktop.msg.PollPayload.decodePoll(m.content)?.let { p ->
             "\uD83D\uDCCA " + p.question + p.options.joinToString("") { "\n  - $it" }
         } ?: ""
         else -> com.oshi.desktop.msg.InlineMarkup.stripped(m.content.orEmpty())
     }
 
-    private fun previewOf(m: Message?): String = when {
-        m == null -> ""
-        m.isDeletedForEveryone -> "(deleted)"
-        m.hiddenLocally -> ""
-        com.oshi.desktop.msg.ReplyEnvelope.isWrapped(m.content) ->
-            com.oshi.desktop.msg.ReplyEnvelope.unwrap(m.content)?.content ?: m.content.orEmpty()
-        com.oshi.desktop.msg.CallSummary.isCallSummary(m.content) -> com.oshi.desktop.msg.CallSummary.render(m.content!!) { t(it) }
-        // __VIDEO_NOTE_2026_09_24__ spec §4: the list says "Video message", not a filename.
-        m.videoNote && m.mediaType == com.oshi.desktop.store.MediaType.VIDEO -> t("videonote.title")
-        // __GROUP_GIF_2026_11_16__ a GIF / sticker / mascot says "GIF", as the phones' lists do,
-        // not "[image] 64f7cfd7-oshi-love.gif".
-        m.mediaRef != null && m.mediaRef.endsWith(".gif", ignoreCase = true) && m.content.orEmpty().endsWith(".gif", ignoreCase = true) -> "GIF"
-        m.mediaRef != null -> "[${m.mediaType?.wire ?: "file"}] " + m.content.orEmpty()
-        // __DESKTOP_POLLS_2026_10_29__ The conversation list shows the QUESTION, never the
-        // payload — the same rule the video note follows two lines up.
-        com.oshi.desktop.msg.PollPayload.isPoll(m.content) ->
-            "\uD83D\uDCCA " + (com.oshi.desktop.msg.PollPayload.decodePoll(m.content)?.question ?: "")
-        // __DESKTOP_INLINE_MARKUP_2026_10_29__ The list cannot style, so it must not show the
-        // markers either — iOS's reason: the surfaces that draw a message without styling it
-        // are the one place the markers are guaranteed to be visible, which is exactly where
-        // the feature is supposed to hide them.
-        else -> com.oshi.desktop.msg.InlineMarkup.stripped(m.content.orEmpty())
-    }.replace('\n', ' ').take(80)
+    /**
+     * __DESKTOP_1_6_PARITY__ The list's line for the last message: a kind (drawn as a glyph) and
+     * a text. Media, voice notes, polls, places and check-ins are decided in [ListPreview]; only
+     * prose reaches the lambda, which unwraps replies, renders call rows and strips markup.
+     */
+    private fun listPreviewOf(m: Message?): ListPreview = ListPreview.of(m) { msg ->
+        when {
+            com.oshi.desktop.msg.ReplyEnvelope.isWrapped(msg.content) ->
+                com.oshi.desktop.msg.ReplyEnvelope.unwrap(msg.content)?.content ?: msg.content.orEmpty()
+            com.oshi.desktop.msg.CallSummary.isCallSummary(msg.content) -> com.oshi.desktop.msg.CallSummary.render(msg.content!!) { t(it) }
+            // __DESKTOP_INLINE_MARKUP_2026_10_29__ The list cannot style, so it must not show
+            // the markers either.
+            else -> com.oshi.desktop.msg.InlineMarkup.stripped(msg.content.orEmpty())
+        }
+    }
 
     private fun labelFor(id: String, kind: ConversationKind): String = when (kind) {
         ConversationKind.GROUP -> client.groups.get(id)?.name ?: short(id)
         ConversationKind.BOT -> t("conv.label.bot", id.removePrefix(BOT_PREFIX))
         ConversationKind.LORA -> t("conv.label.radio", id.removePrefix(LoRaNodeBindings.FALLBACK_PREFIX))
+        ConversationKind.MESHCORE -> client.meshCoreDisplayName(id)
         ConversationKind.DIRECT -> client.contacts.get(id)?.label(short(id)) ?: short(id)
     }
 
     private fun kindOf(id: String): ConversationKind = when {
+        com.oshi.desktop.lora.MeshCoreThread.isMeshCoreKey(id) -> ConversationKind.MESHCORE
         id.startsWith(BOT_PREFIX) -> ConversationKind.BOT
         id.startsWith(LoRaNodeBindings.FALLBACK_PREFIX) -> ConversationKind.LORA
         client.groups.get(id) != null -> ConversationKind.GROUP
@@ -2423,6 +2866,12 @@ class ChatShellModel(
             ConversationKind.GROUP -> if (client.isGroupBlocked(id)) {
                 // __GROUP_PARITY_2026_09_23__ iOS closes the composer of a blocked group behind a banner.
                 ComposerState(false, t("group.blocked_message"), false, t("group.blocked_message"))
+            } else if (client.groups.get(id)?.isDissolved == true) {
+                // __GROUP_INFO_SETTINGS_2026_11_20__ §2.9: read-only after "Delete for everyone".
+                ComposerState(false, t("gs_dissolved_banner"), false, t("gs_dissolved_banner"))
+            } else if (client.groups.get(id)?.let { !client.mayPostInGroup(id) } == true) {
+                // §2.4 channel mode: the muted banner in place of the composer.
+                ComposerState(false, t("gs_only_admins_banner"), false, t("gs_only_admins_banner"))
             } else ComposerState(true, null, true, null)
             ConversationKind.BOT -> ComposerState(
                 false,
@@ -2438,6 +2887,32 @@ class ChatShellModel(
                 false,
                 null,
             )
+            // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ text only, and only through a connected radio.
+            ConversationKind.MESHCORE -> when {
+                !client.meshCoreReady -> ComposerState(false, t("pc.meshcore.composer.offline"), false, null)
+                com.oshi.desktop.lora.MeshCoreThread.isChannelKey(id) && !client.meshCoreHasChannel(id) ->
+                    ComposerState(false, t("pc.meshcore.composer.channelGone"), false, null)
+                else -> ComposerState(true, null, false, t("pc.meshcore.textOnly"))
+            }
+        }
+    }
+
+    /** __MESHCORE_INTEROP_DESKTOP_2026_11_25__ The composer's answer to a MeshCore send. */
+    private fun meshCoreSendResult(o: OshiClient.MeshCoreSend) = when (o) {
+        OshiClient.MeshCoreSend.QUEUED -> SendResult(t("pc.meshcore.queued"), Severity.OK, keepDraft = false)
+        OshiClient.MeshCoreSend.NOT_CONNECTED -> SendResult(t("pc.meshcore.send.notConnected"), Severity.ERROR, keepDraft = true)
+        OshiClient.MeshCoreSend.UNKNOWN_CHANNEL -> SendResult(t("pc.meshcore.composer.channelGone"), Severity.ERROR, keepDraft = true)
+        OshiClient.MeshCoreSend.EMPTY -> SendResult(t("conv.n.nothing_to_send"), Severity.INFO, keepDraft = false)
+    }
+
+    /** __MESHCORE_INTEROP_DESKTOP_2026_11_25__ "Not delivered — Retry" on a MeshCore bubble. */
+    fun retryMeshCore(messageId: String) {
+        val id = synchronized(lock) { selectedId } ?: return
+        if (kindOf(id) != ConversationKind.MESHCORE) return
+        worker.execute {
+            val r = runCatching { client.meshCoreRetry(id, messageId) }.getOrDefault(OshiClient.MeshCoreSend.NOT_CONNECTED)
+            if (r == OshiClient.MeshCoreSend.NOT_CONNECTED) synchronized(lock) { notice = Notice(t("pc.meshcore.send.notConnected"), Severity.ERROR) }
+            publish()
         }
     }
 
@@ -2587,7 +3062,8 @@ enum class Destination { MESSAGES, AI, NEW, PLACES, MORE }
 /** DEVICES: __DEVSYNC_DIRECT_2026_09_22__ More → Linked devices (direct own-device sync). */
 enum class Pane { CONVERSATION, ACCOUNT, LIMITS, COVERT, MAIL, SCHEDULED, DEVICES, LORA, PEERS, DELETE_ACCOUNT, DISGUISE, DISCOVER_GROUPS }
 
-enum class ConversationKind { DIRECT, GROUP, BOT, LORA }
+/** __MESHCORE_INTEROP_DESKTOP_2026_11_25__ MESHCORE: a MeshCore user (`meshcore!`) or channel (`mcchan!`). */
+enum class ConversationKind { DIRECT, GROUP, BOT, LORA, MESHCORE }
 
 enum class Reach { UNKNOWN, CHECKING, REACHABLE, NO_BUNDLE, ERROR, NOT_APPLICABLE }
 
@@ -2611,6 +3087,8 @@ data class ConversationRow(
     val lastActivity: String,
     val preview: String,
     val unread: Int,
+    /** __DESKTOP_1_6_PARITY__ what [preview] describes, drawn as a glyph before it. */
+    val previewKind: ListPreview.Kind = ListPreview.Kind.TEXT,
     /** __MENTIONS_2026_09_23__ an unseen message in this group mentions you. */
     val mentionedYou: Boolean = false,
     /** __GROUP_PARITY_2026_09_23__ a group's picture, drawn instead of the monogram. */
@@ -2690,6 +3168,8 @@ data class MessageRow(
     /** __VIDEO_NOTE_2026_09_24__ draw [attachment] as a round video note (VIDEO_NOTE_SPEC §4). */
     /** __DESKTOP_POLLS_2026_10_29__ non-null when this row's payload is a `📊POLL📊`. */
     val poll: PollCardRow? = null,
+    /** __DESKTOP_1_6_PARITY__ a shared place, drawn as a map card instead of a body. */
+    val location: LocationCardRow? = null,
     val videoNote: Boolean = false,
     /** The note's announced duration, when the sender stated one; else read from the file. */
     val mediaDurationMs: Long? = null,
@@ -2721,10 +3201,77 @@ data class MessageRow(
     /** __VIEW_ONCE_DESKTOP_2027__ a view-once attachment, and whether we (the recipient) opened it. */
     val viewOnce: Boolean = false,
     val viewOnceOpened: Boolean = false,
+    /**
+     * __GROUP_COMMENTS_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2.12.6: non-null under a POST of a
+     * group whose comments are Active — the number of stored, non-deleted comments (0 = "Leave a
+     * comment"). Null everywhere else (no bar).
+     */
+    val comments: Int? = null,
+    /** __GROUP_RESEND_2026_11_25__ an own group message some members have not received yet. */
+    val partialDelivery: PartialDeliveryRow? = null,
 )
+
+/** __GROUP_RESEND_2026_11_25__ "Sent to X of Y" + who is still waiting (tooltip) — click = Retry now. */
+data class PartialDeliveryRow(val label: String, val detail: String, val gaveUp: Boolean)
+
+/**
+ * __GROUP_COMMENTS_2026_11_21__ The comment thread of one post, as the side panel draws it.
+ * [post] null = the post is gone ([State.POST_UNAVAILABLE]).
+ */
+data class CommentThreadView(
+    val postId: String,
+    val post: MessageRow?,
+    val comments: List<MessageRow>,
+    val state: State,
+    val draft: String,
+    val busy: Boolean,
+    val replyingTo: QuoteRow?,
+    /** Admins delete any comment (§2.12.4 D); everyone else their own. */
+    val canModerate: Boolean,
+) {
+    enum class State { OPEN, DISABLED, POST_UNAVAILABLE }
+}
 
 /** A reply's quote block, and the composer's "replying to" banner. */
 data class QuoteRow(val messageId: String, val who: String, val text: String)
+
+/** __DESKTOP_1_6_PARITY__ A `📍LOCATION📍` message as its bubble draws it. */
+data class LocationCardRow(
+    val latitude: Double,
+    val longitude: Double,
+    val address: String?,
+    /** A live share that has not ended or expired. */
+    val live: Boolean = false,
+    val remainingMs: Long? = null,
+)
+
+/**
+ * __MESHCORE_INTEROP_DESKTOP_2026_11_25__ A MeshCore thread's standing note ("not OSHI end-to-end
+ * encrypted", and for a public channel "anyone who knows the name can read it") and the radio's byte
+ * budget for one message, which the composer's counter measures against.
+ */
+data class MeshCoreThreadInfo(
+    val isChannel: Boolean,
+    val note: String,
+    val detail: String,
+    val maxBytes: Int,
+    val radioConnected: Boolean,
+) {
+    /** "128/133" while one message, or how many numbered messages the text will go as. */
+    data class Count(val chars: Int, val limit: Int, val parts: Int) {
+        val visible: Boolean get() = parts > 1 || chars >= limit - WARN_BEFORE
+        val over: Boolean get() = parts > 1
+    }
+
+    fun count(text: String): Count {
+        val parts = if (text.isBlank()) 0 else com.oshi.desktop.lora.MeshCoreText.split(text, maxBytes).size
+        return Count(text.codePointCount(0, text.length), com.oshi.desktop.lora.MeshCore.RECOMMENDED_TEXT_CHARS, parts)
+    }
+
+    companion object {
+        const val WARN_BEFORE = 20
+    }
+}
 
 data class ThreadView(
     val conversationId: String,
@@ -2767,6 +3314,8 @@ data class ThreadView(
      * radio. Nothing this device sends in it goes over the relay.
      */
     val offlineOnly: Boolean = false,
+    /** __DESKTOP_1_6_PARITY__ the safety check-in of a 1:1, read off its 💓ALIVE💓 rows. */
+    val alive: AliveState = AliveState.NONE,
     /**
      * How many OTHER participants have confirmed the restriction, out of how many there are.
      *
@@ -2803,12 +3352,18 @@ data class ThreadView(
     val composer: ComposerState,
     /** __BOT_E2E_2026_09_23__ Bot threads only: how the latest post was protected; null elsewhere. */
     val botSealing: com.oshi.desktop.bot.BotEnvelope.Sealing? = null,
+    /** __MESHCORE_INTEROP_DESKTOP_2026_11_25__ set for a MeshCore user or channel thread. */
+    val meshCore: MeshCoreThreadInfo? = null,
     /**
      * __UNREAD_DIVIDER_2027__ How many messages were unread when this conversation was
      * opened — the phones' "Unread messages" divider (`chat_unread_divider`) sits above them.
      * Fixed for the visit: reading does not move it, reopening the conversation clears it.
      */
     val unreadAtOpen: Int = 0,
+    /** __GROUP_INFO_SETTINGS_2026_11_20__ GROUP_INFO_SETTINGS_SPEC §5, groups only. */
+    val groupSettings: GroupSettingsView? = null,
+    /** __GROUP_COMMENTS_2026_11_21__ the comment thread open beside this group, if any. */
+    val commentThread: CommentThreadView? = null,
 )
 
 private const val TYPING_VISIBLE_MS = 5_000L
@@ -2927,6 +3482,8 @@ data class ShellState(
     val typingIndicatorsEnabled: Boolean = true,
     /** __PROFILE_PHOTOS_DESKTOP_2027__ this account's own picture (base64 JPEG), null = monogram. */
     val selfPictureBase64: String? = null,
+    /** __GROUP_INFO_SETTINGS_2026_11_20__ a public link awaiting confirmation (GROUP_INFO_SETTINGS_SPEC §3.1). */
+    val publicJoin: PublicJoinState? = null,
 ) {
     companion object {
         fun empty(address: String, name: String) = ShellState(

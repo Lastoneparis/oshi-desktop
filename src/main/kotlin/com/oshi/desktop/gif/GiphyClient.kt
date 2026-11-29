@@ -68,6 +68,8 @@ class GiphyClient internal constructor(
 
     private fun fetch(path: String, query: Map<String, String>, cacheKey: String, offset: Int): List<Item> {
         val key = apiKey?.takeIf { it.isNotBlank() } ?: return emptyList()
+        // __STRICT_MODE_2026_11_22__ belt and braces under the picker's own check.
+        if (!com.oshi.desktop.store.StrictMode.gifSearch()) return emptyList()
         cache[cacheKey]?.let { return it }
         val params = linkedMapOf(
             "api_key" to key,

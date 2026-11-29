@@ -85,10 +85,10 @@ fun CallOverlay(
      * every render test keeps compiling without claiming the feature.
      */
     onPickVoiceEffect: (CallVoiceEffects.Effect) -> Unit = {},
-) = ProvideLocaleDirection {
+) = ProvideLocaleDirection { ProvideDarkGround {
     if (screen.video && screen.phase == Phase.CONNECTED) {
         VideoStage(screen, onHangUp, onToggleMute, onToggleCamera, onAnswerVideoRequest, nowMs, modifier, video, onMinimize, onSwitchCamera)
-        return@ProvideLocaleDirection
+        return@ProvideDarkGround
     }
     Box(
         modifier
@@ -158,7 +158,7 @@ fun CallOverlay(
             Buttons(screen, onAnswer, onDecline, onHangUp, onToggleMute, onDismiss, onToggleCamera, spacing = 32.dp, onPickVoiceEffect = onPickVoiceEffect)
         }
     }
-}
+} }
 
 /**
  * __CALL_PARITY_2026_09_23__ The top-right corner of a live call: the devices menu (the
@@ -222,13 +222,13 @@ private fun DeviceSection(title: String, options: List<Pair<String, String>>, ch
 
 @Composable
 private fun MenuHeader(title: String) {
-    Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OshiTheme.colors.onSurfaceVariant,
+    Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp))
 }
 
 @Composable
 private fun MenuNote(text: String) {
-    Text(text, fontSize = 11.sp, color = OshiTheme.colors.onSurfaceVariant,
+    Text(text, fontSize = 11.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.widthIn(max = 300.dp).padding(horizontal = 14.dp, vertical = 4.dp))
 }
 
@@ -257,7 +257,7 @@ fun CallMiniBar(screen: CallScreen, onRestore: () -> Unit, onHangUp: () -> Unit,
             .then(
                 if (glass == null) Modifier.background(OshiTheme.palette.callBar)
                 else Modifier.background(OshiTheme.palette.callBar)
-                    .background(Brush.verticalGradient(listOf(glass.fillTop, glass.fillBottom)))
+                    .background(Brush.verticalGradient(listOf(glass.stripTint, glass.fillBottom.copy(alpha = glass.fillBottom.alpha * glass.stripTint.alpha / glass.fillTop.alpha))))
                     .drawBehind {
                         drawLine(OshiTheme.success.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(0f, size.height - 0.5f),
                             androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f), strokeWidth = 1f)
@@ -315,7 +315,15 @@ private fun StatusLine(
 ) {
     val text = when (screen.phase) {
         Phase.INCOMING -> if (screen.video) t("call.incoming.video") else t("call.incoming.voice")
-        Phase.OUTGOING -> if (screen.ringingBack) t("call.state.ringing") else t("call.state.connecting")
+        // __CALL_WAKE_2026_11_22__ "Ringing…" once the callee's phone has the call, "Connecting…"
+        // while only a push left, "Not reachable" when it has no push device and no socket.
+        Phase.OUTGOING -> if (!screen.ringingBack) t("call.state.connecting") else when (
+            com.oshi.desktop.call.CallReach.outgoingLabel(screen.reach, screen.ringingSinceMs?.let { nowMs() - it } ?: 0L)
+        ) {
+            com.oshi.desktop.call.CallReach.Label.RINGING -> t("call.state.ringing")
+            com.oshi.desktop.call.CallReach.Label.CALLING -> t("call.state.connecting")
+            com.oshi.desktop.call.CallReach.Label.UNREACHABLE -> t("call.state.unreachable")
+        }
         Phase.ANSWERING -> t("call.state.connecting")
         Phase.CONNECTED -> when {
             screen.reconnecting -> t("call.quality.reconnecting")
@@ -520,7 +528,7 @@ private fun RoundAction(
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // OLED: the neutral (translucent white) controls are raised glass; the coloured ones
         // keep their fill and gain the lit rim, so all three read as the same material.
-        val glass = OshiTheme.glass
+        val glass = currentGlass()
         Box(
             Modifier
                 .size(size)
@@ -662,17 +670,24 @@ fun com.oshi.desktop.call.video.VideoImage.toImageBitmap(): androidx.compose.ui.
 
 /** Polls [read] at display rate and yields a fresh bitmap only when the count moves. */
 @Composable
-private fun rememberVideoBitmap(
+internal fun rememberVideoBitmap(
     count: () -> Long?,
     read: () -> com.oshi.desktop.call.video.VideoImage?,
 ): androidx.compose.ui.graphics.ImageBitmap? {
     var bitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    // __SELF_VIEW_STALE_LAMBDA_2026_11_21__ The loop below is started ONCE; without these it kept
+    // calling the [count] of the first composition forever. The self-view's count reads
+    // `screen.cameraOn`, and the first composition of a voice call turned video is camera-OFF,
+    // so the picture-in-picture said "Camera off" for the whole call while the camera ran and
+    // the peer saw it (seen in the running app, Mac webcam, both directions).
+    val currentCount by androidx.compose.runtime.rememberUpdatedState(count)
+    val currentRead by androidx.compose.runtime.rememberUpdatedState(read)
     LaunchedEffect(Unit) {
         var last = -1L
         while (true) {
-            val c = count()
-            if (c == null) { if (bitmap != null) bitmap = null }
-            else if (c != last) { last = c; bitmap = read()?.toImageBitmap() }
+            val c = currentCount()
+            if (c == null) { if (bitmap != null) bitmap = null; last = -1L }
+            else if (c != last) { last = c; bitmap = currentRead()?.toImageBitmap() }
             delay(33)
         }
     }

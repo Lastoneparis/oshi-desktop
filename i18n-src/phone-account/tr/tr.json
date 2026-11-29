@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Telefonunuzdaki hesabı kullanın",
+  "desktop.switch.body": "OSHI'yi zaten telefonunuzda mı kullanıyorsunuz? Aynı hesabı burada kullanın: aynı adres, aynı kişiler. Bu bilgisayarın mevcut hesabı silinmez, bir yedek klasöründe saklanır.",
+  "desktop.switch.action": "Telefonumun hesabına geç",
+  "desktop.switch.confirm": "OSHI kapanacak. Yeniden açın, ardından telefonunuzdaki kurtarma anahtarını yapıştırın (Ayarlar → Anahtarları Yedekle → Anahtarı Göster) veya QR kodunun ekran görüntüsünü seçin. Bu hesabı korumak için o ekranı kapatın.",
+  "desktop.switch.confirm.action": "OSHI'yi kapat ve geç"
+}

@@ -101,8 +101,29 @@ object IdentityStore {
      * Validation derives both public halves, rather than trusting data supplied alongside
      * the secret; this is the only representation the mobile clients export.
      */
+    /**
+     * __RECOVERY_KEY_PASTE_TOLERANCE_2026_11_29__ A PC user's real import failed with "must be a
+     * 64-byte base64 key". The key never reaches a PC by the clipboard it was copied to: it travels
+     * by mail, a chat to oneself, a note, or is typed from the phone screen — and every one of those
+     * wraps the 88 characters onto lines, adds spaces, or swaps in URL-safe letters. The old parser
+     * only trimmed the ends and then demanded byte-exact canonical base64, so the SAME secret failed.
+     *
+     * Still one format (64 bytes = X25519 ‖ Ed25519 private): this only removes what cannot be part
+     * of base64 (any whitespace, invisible format characters), the `oshi-recovery:` prefix the QR
+     * carries, maps URL-safe `-_` to `+/`, and restores missing `=` padding. The 64-byte length
+     * check and the key validation below are unchanged, so nothing ambiguous gets through.
+     */
+    internal fun normalizeRecoveryText(input: String): String {
+        var s = input.filterNot { it.isWhitespace() || Character.getType(it) == Character.FORMAT.toInt() }
+        val prefix = s.indexOf("oshi-recovery:", ignoreCase = true)
+        if (prefix >= 0) s = s.substring(prefix + "oshi-recovery:".length)
+        s = s.replace('-', '+').replace('_', '/').trimEnd('=')
+        val pad = (4 - s.length % 4) % 4
+        return if (pad == 3) s else s + "=".repeat(pad)
+    }
+
     fun parseRecoveryKey(recoveryKey: String): DesktopIdentity {
-        val text = recoveryKey.trim().removePrefix("oshi-recovery:")
+        val text = normalizeRecoveryText(recoveryKey)
         if (text.length > MAX_RECOVERY_KEY_TEXT_CHARS) {
             throw IdentityImportException("recovery key is too long")
         }
@@ -113,10 +134,6 @@ object IdentityStore {
         }
         if (raw.size != RECOVERY_KEY_BYTES) {
             throw IdentityImportException("recovery key must decode to $RECOVERY_KEY_BYTES bytes, got ${raw.size}")
-        }
-        if (Base64.getEncoder().encodeToString(raw) != text) {
-            raw.fill(0)
-            throw IdentityImportException("recovery key must use canonical padded base64")
         }
         val xPriv = raw.copyOfRange(0, X25519_PRIVATE_BYTES)
         val edPriv = raw.copyOfRange(X25519_PRIVATE_BYTES, RECOVERY_KEY_BYTES)

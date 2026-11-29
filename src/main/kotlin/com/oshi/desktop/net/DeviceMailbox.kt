@@ -189,7 +189,8 @@ class DeviceMailbox(
             if (status != Status.NEEDS_APPROVAL) log("device mailbox: ${list.size} device(s) registered — this one needs an approval from one of them")
             status = Status.NEEDS_APPROVAL; changed(); return
         }
-        val ts = clock()
+        // __CALL_CLOCK_SKEW_DESKTOP_2026_11_21__ the server checks this ts on its own clock.
+        val ts = ServerClock.nowMs(clock())
         val body = JSONObject()
             .put("deviceId", deviceId).put("dk", dkB64).put("dsk", dskPub).put("ts", ts)
             .put("proof", DeviceAuth.sign(dskSeed, DeviceAuth.registerProofString(identityNorm, deviceId, dkB64, dskPub, ts.toString())))

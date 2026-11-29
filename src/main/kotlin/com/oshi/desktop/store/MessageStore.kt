@@ -465,7 +465,9 @@ class MessageStore(
         fun byId(id: String): Message? = byId[id]
 
         fun summary(): ConversationSummary {
-            val ordered = ordered()
+            // __GROUP_COMMENTS_2026_11_21__ §2.12.5: a comment never becomes the preview and
+            // never moves the conversation up the list.
+            val ordered = ordered().filter { it.commentOn == null }
             return ConversationSummary(
                 conversationId = conversationId,
                 messageCount = ordered.size,
@@ -644,6 +646,13 @@ data class Message(
      */
     val restrictedNetwork: Boolean = false,
     /**
+     * __GROUP_COMMENTS_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2.12: this group row is a COMMENT
+     * under the post with this id. Comments live in the group's journal (so edit, delete and
+     * reactions find them like any row) but are NOT timeline rows: they are kept out of the
+     * thread, the chat list preview, the unread count and the conversation's activity time.
+     */
+    val commentOn: String? = null,
+    /**
      * Append-order sequence within its conversation, assigned by [MessageStore] — the
      * ordering tiebreaker for two messages that claim the identical [sentAtMs]. Not
      * meaningful across conversations, and callers should not set it themselves; [copy]
@@ -683,7 +692,7 @@ data class Message(
             editedAtMs == other.editedAtMs && editedContent == other.editedContent &&
             isDeletedForEveryone == other.isDeletedForEveryone && isViewOnce == other.isViewOnce &&
             viewOnceOpened == other.viewOnceOpened && reactions == other.reactions &&
-            mentions == other.mentions &&
+            mentions == other.mentions && commentOn == other.commentOn &&
             videoNote == other.videoNote && mediaDurationMs == other.mediaDurationMs &&
             (hiddenLocally || !other.hiddenLocally)
 
@@ -711,6 +720,7 @@ data class Message(
         if (videoNote) put("videoNote", true)
         mediaDurationMs?.let { put("mediaDurationMs", it) }
         if (restrictedNetwork) put("restrictedNetwork", true)
+        commentOn?.let { put("commentOn", it) }
         if (reactions.isNotEmpty()) {
             put("reactions", JSONObject().apply {
                 for ((emoji, senders) in reactions.toSortedMap()) {
@@ -749,6 +759,7 @@ data class Message(
             videoNote = o.optBoolean("videoNote", false),
             mediaDurationMs = if (o.has("mediaDurationMs")) o.optLong("mediaDurationMs") else null,
             restrictedNetwork = o.optBoolean("restrictedNetwork", false),
+            commentOn = o.optString("commentOn", "").ifEmpty { null },
             reactions = o.optJSONObject("reactions")?.let { r ->
                 val out = LinkedHashMap<String, Set<String>>()
                 for (emoji in r.keys()) {

@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Použít účet z telefonu",
+  "desktop.switch.body": "Už používáte OSHI v telefonu? Použijte tady stejný účet: stejná adresa, stejné kontakty. Současný účet tohoto počítače se nesmaže, zůstane uložený v záložní složce.",
+  "desktop.switch.action": "Přepnout na účet z mého telefonu",
+  "desktop.switch.confirm": "OSHI se zavře. Otevřete ho znovu a vložte klíč pro obnovení z telefonu (Nastavení → Zálohovat klíče → Zobrazit klíč) nebo vyberte snímek obrazovky jeho QR kódu. Zavřením té obrazovky si ponecháte tento účet.",
+  "desktop.switch.confirm.action": "Zavřít OSHI a přepnout"
+}

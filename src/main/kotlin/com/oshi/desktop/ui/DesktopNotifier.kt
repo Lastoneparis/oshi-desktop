@@ -77,11 +77,11 @@ class DesktopNotifier {
             // every other notification path shares.
             val oneLine = if (sender != null && preview != null) "$title: $body" else body
             if (MacNotification.notifyIfAvailable(oneLine, sound = tone)) return
+            if (LinuxDesktopNotification.notifyIfAvailable(oneLine)) return
             icon?.let { trayIcon ->
                 runCatching { trayIcon.displayMessage(title, body, TrayIcon.MessageType.INFO) }
                 return
             }
-            LinuxDesktopNotification.notifyIfAvailable(oneLine)
             return
         }
         notifyIncomingMessageGeneric(tone)
@@ -94,13 +94,13 @@ class DesktopNotifier {
         // shells can also reject a notification after a suspend, tray restart or session
         // change; that is a presentation failure, never a message-processing failure.
         if (MacNotification.notifyIfAvailable(t("pc.notify.new_message"), sound = tone)) return
+        if (LinuxDesktopNotification.notifyIfAvailable()) return
         icon?.let { trayIcon ->
             runCatching {
                 trayIcon.displayMessage("OSHI", t("pc.notify.new_message"), TrayIcon.MessageType.INFO)
             }
             return
         }
-        LinuxDesktopNotification.notifyIfAvailable()
     }
 
     /**
@@ -110,11 +110,11 @@ class DesktopNotifier {
      */
     fun notifyIncomingCall(body: String) {
         if (MacNotification.notifyIfAvailable(body, sound = "Submarine")) return
+        if (LinuxDesktopNotification.notifyIfAvailable(body, urgency = "critical")) return
         icon?.let { trayIcon ->
             runCatching { trayIcon.displayMessage("OSHI", body, TrayIcon.MessageType.INFO) }
             return
         }
-        LinuxDesktopNotification.notifyIfAvailable(body, urgency = "critical")
     }
 
     /**
@@ -125,11 +125,11 @@ class DesktopNotifier {
      */
     fun notifyMissedCall(body: String) {
         if (MacNotification.notifyIfAvailable(body)) return
+        if (LinuxDesktopNotification.notifyIfAvailable(body)) return
         icon?.let { trayIcon ->
             runCatching { trayIcon.displayMessage("OSHI", body, TrayIcon.MessageType.INFO) }
             return
         }
-        LinuxDesktopNotification.notifyIfAvailable(body)
     }
 
     private companion object {
@@ -214,6 +214,11 @@ internal object MacNotification {
 }
 
 /**
+ * __LINUX_NOTIFY_BEFORE_BALLOON_2026_11_21__ Tried BEFORE the tray balloon on Linux: AWT draws
+ * that balloon itself (a plain Java window by the tray icon), so on KDE/XFCE/Ubuntu it looked
+ * like nothing else on the desktop, never reached the notification history, and could not be
+ * clicked through to a chat. The tray balloon remains the fallback when notify-send is absent.
+ *
  * Wayland sessions often deliberately expose no AWT tray, while still providing the standard
  * freedesktop notification service. This small fallback is intentionally Linux-only and does
  * not use a shell: a received message must never turn arbitrary message text into a command.
@@ -225,31 +230,80 @@ internal object MacNotification {
 internal object LinuxDesktopNotification {
     private val notifySend = Path.of("/usr/bin/notify-send")
 
+    /**
+     * __LINUX_NOTIFICATION_CLICK_2026_11_21__ What a click on the notification does: bring the
+     * window forward on the conversation it was about. Null = a plain notification, as before.
+     * With no tray (stock GNOME), clicking an OSHI notification used to do nothing at all.
+     */
+    @Volatile var onClick: (() -> Unit)? = null
+
+    /** The one notify-send still waiting for a click; replaced by the next notification. */
+    private var waiting: Process? = null
+
+    /**
+     * `--action` arrived in libnotify 0.7.10 (Ubuntu 22.04 ships 0.7.9, where an unknown option
+     * makes notify-send fail and NOTHING is shown), so it is used only when `--help` lists it.
+     */
+    private val supportsActions: Boolean by lazy {
+        runCatching {
+            val p = ProcessBuilder(notifySend.toString(), "--help").redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+            helpListsAction(out)
+        }.getOrDefault(false)
+    }
+
+    internal fun helpListsAction(help: String): Boolean = help.contains("--action")
+
     internal fun command(
         osName: String,
         executable: Boolean,
         body: String = t("pc.notify.new_message"),
         urgency: String = "normal",
+        clickLabel: String? = null,
     ): List<String>? {
         if (!osName.lowercase(Locale.ROOT).contains("linux") || !executable) return null
         return listOf(
             "/usr/bin/notify-send",
             "--app-name=OSHI",
             "--urgency=$urgency",
+        ) + listOfNotNull(clickLabel?.let { "--action=default=$it" }) + listOf(
             "OSHI",
             body,
         )
     }
 
-    fun notifyIfAvailable(body: String = t("pc.notify.new_message"), urgency: String = "normal") {
-        val args = command(System.getProperty("os.name", ""), Files.isExecutable(notifySend), body, urgency) ?: return
+    fun notifyIfAvailable(body: String = t("pc.notify.new_message"), urgency: String = "normal"): Boolean {
+        val executable = Files.isExecutable(notifySend)
+        val click = onClick?.takeIf { executable && supportsActions }
+        val args = command(System.getProperty("os.name", ""), executable, body, urgency,
+            clickLabel = click?.let { t("share.open_oshi") }) ?: return false
         // Do not wait on the desktop notification daemon from the polling thread. Its response
         // (or absence in a minimal session) must never delay durable message storage.
-        runCatching {
-            ProcessBuilder(args)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start()
-        }
+        return runCatching {
+            if (click == null) {
+                ProcessBuilder(args)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+                return true
+            }
+            // With an action, notify-send stays until the notification is clicked or dismissed
+            // and prints the action's name. Only the newest one is kept waiting.
+            val p = ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            synchronized(this) { waiting?.destroy(); waiting = p }
+            Thread({
+                val line = runCatching { p.inputStream.bufferedReader().readLine() }.getOrNull()
+                synchronized(this) { if (waiting === p) waiting = null }
+                if (line?.trim() == "default") runCatching { click() }
+            }, "oshi.notify_click").apply { isDaemon = true }.start()
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Called when the window shuts down: no notify-send outlives OSHI. */
+    fun close() {
+        onClick = null
+        synchronized(this) { waiting?.destroy(); waiting = null }
     }
 }

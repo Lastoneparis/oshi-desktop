@@ -70,6 +70,10 @@ class CallScreenModel(
         val outgoing: Boolean,
         /** OUTGOING only: false while dialling, true once ringback started. */
         val ringingBack: Boolean = false,
+        /** __CALL_WAKE_2026_11_22__ OUTGOING only: did the callee's phone get it (server). */
+        val reach: com.oshi.desktop.call.CallReach? = null,
+        /** __CALL_WAKE_2026_11_22__ OUTGOING only: when ringback started (for the 6 s grace). */
+        val ringingSinceMs: Long? = null,
         val connectedAtMs: Long? = null,
         val muted: Boolean = false,
         val audio: Audio = Audio.NONE,
@@ -334,7 +338,8 @@ class CallScreenModel(
                 } else {
                     synchronized(lock) {
                         current = (current ?: screenFor(event.peer, Phase.OUTGOING, event.callId, outgoing = true))
-                            .let { it.copy(ringingBack = true, callId = event.callId, video = it.video || event.video) }
+                            .let { it.copy(ringingBack = true, callId = event.callId, video = it.video || event.video,
+                                ringingSinceMs = it.ringingSinceMs ?: clock(), reach = null) }
                     }
                     publish()
                     ringer.startRingback()
@@ -356,6 +361,11 @@ class CallScreenModel(
                 if (it.phase == Phase.ENDED) it else it.copy(problem = event.detail)
             }
             is CallLane.CallEvent.Ended -> onEnded(event)
+            // __CALL_WAKE_2026_11_22__ only the outgoing ring of THIS call cares
+            is CallLane.CallEvent.Reach -> update {
+                if (it.phase != Phase.OUTGOING || !it.callId.equals(event.callId, ignoreCase = true)) it
+                else it.copy(reach = com.oshi.desktop.call.CallReach.merge(it.reach, event.reach))
+            }
             // Refused calls (BUSY while we talk, BLOCKED, stale, duplicate…) never touch the
             // screen: the machine already answered the peer, and the call on screen is still ours.
             is CallLane.CallEvent.Refused -> Unit

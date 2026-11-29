@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "A telefonod fiókjának használata",
+  "desktop.switch.body": "Már használod az OSHI-t a telefonodon? Használd itt ugyanazt a fiókot: ugyanaz a cím, ugyanazok a névjegyek. A számítógép jelenlegi fiókja nem törlődik, egy biztonsági mentés mappában marad.",
+  "desktop.switch.action": "Váltás a telefonom fiókjára",
+  "desktop.switch.confirm": "Az OSHI bezárul. Nyisd meg újra, majd illeszd be a telefonod helyreállítási kulcsát (Beállítások → Kulcsok mentése → Kulcs felfedése), vagy válassz egy képernyőképet a QR-kódjáról. Zárd be azt a képernyőt, ha meg akarod tartani ezt a fiókot.",
+  "desktop.switch.confirm.action": "OSHI bezárása és váltás"
+}

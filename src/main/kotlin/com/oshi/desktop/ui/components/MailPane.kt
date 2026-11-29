@@ -23,6 +23,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
@@ -36,7 +37,6 @@ import com.oshi.desktop.mail.MailMime
 import com.oshi.desktop.ui.OshiTheme
 import com.oshi.desktop.ui.state.MailModel
 import kotlinx.coroutines.delay
-import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -104,7 +104,10 @@ internal fun MailScreen(model: MailModel, state: MailModel.MailUiState, pickFile
                 }
             }
             Hairline()
-            val banner = state.error ?: feedback
+            // __MAIL_OFFLINE_DESKTOP_2026_11_25__ with no mailbox known, the offline card below
+            // already says it; the same sentence as a banner above it would only repeat it.
+            val offlineCard = !state.loading && !state.hasMailbox && !state.mailboxAbsent
+            val banner = (if (offlineCard) null else state.error) ?: feedback
             if (banner != null || state.newWebSessions.isNotEmpty()) {
                 Column(Modifier.padding(horizontal = OshiTheme.xl, vertical = OshiTheme.sm), verticalArrangement = Arrangement.spacedBy(OshiTheme.sm)) {
                     if (state.newWebSessions.isNotEmpty()) ToolNotice(
@@ -121,7 +124,11 @@ internal fun MailScreen(model: MailModel, state: MailModel.MailUiState, pickFile
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = OshiTheme.brand)
                 }
-                !state.hasMailbox -> MailOnboarding(model) { feedback = it }
+                // __MAIL_OFFLINE_DESKTOP_2026_11_25__ the claim form ONLY on the server's 404.
+                // Not knowing (offline, timeout, 5xx) is not "no mailbox": offering to claim
+                // an address to someone who owns one was the owner's report of 25/11.
+                state.mailboxAbsent && !state.hasMailbox -> MailOnboarding(model) { feedback = it }
+                !state.hasMailbox -> MailUnreachable(model)
                 else -> Row(Modifier.fillMaxSize()) {
                     MailSidebar(state, section, wide, onSection = { s ->
                         section = s
@@ -156,6 +163,24 @@ internal fun MailScreen(model: MailModel, state: MailModel.MailUiState, pickFile
         )
     }
     if (pairingBrowser) BrowserPairingDialog(model, state, state.account?.address.orEmpty()) { pairingBrowser = false }
+}
+
+// ---------------------------------------------------------------------------- unreachable
+
+/** __MAIL_OFFLINE_DESKTOP_2026_11_25__ no answer from the mail server and no mailbox remembered. */
+@Composable
+private fun MailUnreachable(model: MailModel) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 420.dp).padding(OshiTheme.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(OshiTheme.md),
+        ) {
+            ToolIcon(ToolGlyph.MAIL, Ink.soft, 28.dp)
+            Text(t("pc.mail.offline.unreachable"), style = ToolType.body, color = Ink.strong, textAlign = TextAlign.Center)
+            ToolButton(t("common.retry"), icon = ToolGlyph.REFRESH, style = ToolButtonStyle.PRIMARY) { model.refresh() }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------- onboarding
@@ -922,9 +947,7 @@ private fun openInBrowser(url: String) {
     runCatching {
         val uri = URI(url)
         if (uri.scheme?.lowercase() !in setOf("http", "https")) return
-        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-            Desktop.getDesktop().browse(uri)
-        }
+        com.oshi.desktop.ui.openInBrowser(uri.toString())
     }
 }
 
@@ -971,7 +994,8 @@ private fun MailHtmlBody(open: MailModel.OpenMail, rendered: com.oshi.desktop.ma
 @Composable
 private fun MailImage(bytes: ByteArray, alt: String) {
     val bitmap = remember(bytes) {
-        runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
+        // __IMAGE_PIXEL_BOMB_2026_11_20__ header-checked before decoding.
+        runCatching { com.oshi.desktop.media.SafeImage.decode(bytes)!!.toComposeImageBitmap() }.getOrNull()
     } ?: return
     // Tracking pixels and spacer GIFs: not worth a slot.
     if (bitmap.width < 4 || bitmap.height < 4) return
@@ -989,7 +1013,9 @@ private fun RemoteMailImage(url: String, alt: String) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val client = java.net.http.HttpClient.newBuilder()
-                    .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                    // __MAIL_IMAGE_REDIRECT_2026_11_20__ NEVER: a sender's image must not bounce the
+                    // fetch to a LAN/intranet address or another host.
+                    .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
                     .connectTimeout(java.time.Duration.ofSeconds(10)).build()
                 val req = java.net.http.HttpRequest.newBuilder(URI(url)).timeout(java.time.Duration.ofSeconds(10)).GET().build()
                 val resp = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofInputStream())

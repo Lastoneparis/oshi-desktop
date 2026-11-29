@@ -116,20 +116,20 @@ object SettingsScreens {
         val langs = (System.getenv("OSHI_RENDER_LANGS") ?: "en,fr,ar").split(',')
         val themes = (System.getenv("OSHI_RENDER_THEMES") ?: "light,dark,oled").split(',')
         for (lang in langs) for (theme in themes) {
-            OshiTheme.appearance = when (theme) {
-                "dark" -> Appearance(ThemeMode.DARK, oledBlack = false)
-                "oled" -> Appearance(ThemeMode.DARK, oledBlack = true)
-                else -> Appearance(ThemeMode.LIGHT, oledBlack = false)
-            }
+            OshiTheme.appearance = RenderTheme.appearance(theme)
             DisplaySettings.preview(lang)
             val out = File(base, "$lang-$theme").apply { mkdirs() }
             val st = state()
+            // __GLASS_ALL_THEMES__ OSHI_RENDER_SECTIONS=appearance,privacy renders only those pages.
+            val sections = System.getenv("OSHI_RENDER_SECTIONS")?.split(',')?.map { it.trim().uppercase() }?.toSet()
             SettingsSection.entries.forEachIndexed { i, section ->
+                if (sections != null && section.name !in sections) return@forEachIndexed
                 SettingsNavigation.section = section
                 render(File(out, "%02d-settings-%s.png".format(i + 1, section.name.lowercase())), W, H, frames = 3) {
                     SettingsPane(st, slots(st), SettingsActions())
                 }
             }
+            if (sections != null) continue
             SettingsNavigation.section = SettingsSection.CONTACTS
             render(File(out, "20-settings-contacts-empty.png"), W, H, frames = 3) {
                 val empty = state(withContacts = false)

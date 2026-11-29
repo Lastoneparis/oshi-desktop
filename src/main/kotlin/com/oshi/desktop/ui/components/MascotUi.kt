@@ -202,6 +202,7 @@ private fun OshiMarkReactButton(code: String, size: Dp, onReact: (String) -> Uni
  */
 @Composable
 fun MascotReactionActions(onReact: (String) -> Unit, pickerOpen: Boolean, onTogglePicker: () -> Unit) {
+    LocalAllowedReactions.current?.let { allowed -> allowed.forEach { e -> TextAction(e) { onReact(e) } }; return }
     val bar = OshiMascot.reactionBar
     if (bar.isEmpty()) {
         TextAction("❤️") { onReact("❤️") }
@@ -225,6 +226,15 @@ fun MascotReactionActions(onReact: (String) -> Unit, pickerOpen: Boolean, onTogg
  */
 @Composable
 fun MascotReactionPicker(onReact: (String) -> Unit, onClose: () -> Unit, perRow: Int = 6) {
+    LocalAllowedReactions.current?.let { allowed ->
+        // __GROUP_INFO_SETTINGS_2026_11_20__ a group that allows only some reactions offers only those.
+        Row(
+            Modifier.glass(OshiTheme.radiusMd, if (OshiTheme.palette.isDark) OshiTheme.surface else OshiTheme.surfaceElevated, OshiTheme.separator, raised = true)
+                .padding(OshiTheme.xs),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) { allowed.forEach { e -> PlainReactButton(e, 30.dp) { onReact(e); onClose() } } }
+        return
+    }
     @Composable
     fun grid(items: List<OshiMascot.Mascot>) {
         items.chunked(perRow).forEach { rowItems ->
@@ -292,6 +302,12 @@ fun MascotGifCellContent(mascot: OshiMascot.Mascot, size: Dp) {
  */
 @Composable
 fun MascotQuickBar(onReact: (String) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+    LocalAllowedReactions.current?.let { allowed ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            allowed.forEach { e -> PlainReactButton(e, 30.dp) { onReact(e) } }
+        }
+        return
+    }
     val bar = OshiMascot.reactionBar
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         OshiMarkReactButton(com.oshi.desktop.msg.OshiReaction.OSHI_O, 26.dp, onReact)
@@ -308,4 +324,20 @@ fun MascotQuickBar(onReact: (String) -> Unit, onMore: () -> Unit, modifier: Modi
         }
         GlyphButton(Glyph.PLUS, t("reaction.more"), size = 30.dp, glyphSize = 16.dp, onClick = onMore)
     }
+}
+
+
+/**
+ * __GROUP_INFO_SETTINGS_2026_11_20__ GROUP_INFO_SETTINGS_SPEC §2.3: the reactions a group allows
+ * when it allows only SOME (null = every reaction; a group with none passes no `onReact` at all).
+ * The receivers drop anything else, so offering it would be offering a reaction nobody sees.
+ */
+val LocalAllowedReactions = androidx.compose.runtime.staticCompositionLocalOf<List<String>?> { null }
+
+@Composable
+private fun PlainReactButton(e: String, size: Dp, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size).clip(CircleShape).focusRing(CircleShape).clickable(onClickLabel = e, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(e, fontSize = 18.sp) }
 }

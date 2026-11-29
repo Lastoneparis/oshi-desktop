@@ -30,11 +30,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import com.oshi.desktop.ui.strictClipboardKeys
+import com.oshi.desktop.ui.strictText
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -158,6 +161,10 @@ fun ThreadPane(
     onDisguise: (() -> Unit)? = null,
     /** __DESKTOP_OFFLINE_ONLY_2026_10_29__ take this conversation off the relay, or put it back. */
     onSetOfflineOnly: ((Boolean) -> Unit)? = null,
+    /** __DESKTOP_1_6_PARITY__ "Ping a place" into this 1:1 (lat, lon, optional name). */
+    onSendLocation: ((Double, Double, String?) -> Unit)? = null,
+    /** __DESKTOP_1_6_PARITY__ the safety check-in: start / confirm / stop, with the interval. */
+    onAliveCheckIn: ((com.oshi.desktop.msg.AliveCheckInPayload.Kind, Long) -> Unit)? = null,
     onCopy: (String) -> Unit = {},
     /** __MENTIONS_2026_09_23__ a member picked from the `@` picker (groups only). */
     onPickMention: (com.oshi.desktop.group.MentionWire.Mention) -> Unit = {},
@@ -188,6 +195,10 @@ fun ThreadPane(
      */
     onPickImage: (() -> java.io.File?)? = null,
     onAttachFile: ((java.io.File, discard: Boolean, viewOnce: Boolean) -> Unit)? = null,
+    /** __GROUP_INFO_SETTINGS_2026_11_20__ the group settings (GROUP_INFO_SETTINGS_SPEC §5); null hides them. */
+    groupSettingsActions: GroupSettingsActions? = null,
+    /** __GROUP_COMMENTS_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2.12.6; null = no comment bars. */
+    commentActions: CommentActions? = null,
 ) {
     var pickerOpen by remember(thread.conversationId) { mutableStateOf(false) }
     var reportOpen by remember(thread.conversationId) { mutableStateOf(false) }
@@ -213,6 +224,7 @@ fun ThreadPane(
     var describing by remember(thread.conversationId) { mutableStateOf(false) }
     var inviting by remember(thread.conversationId) { mutableStateOf(false) }
     var confirmLeave by remember(thread.conversationId) { mutableStateOf(false) }
+    var aliveOpen by remember(thread.conversationId) { mutableStateOf(false) }  // __DESKTOP_1_6_PARITY__
     var confirmDelete by remember(thread.conversationId) { mutableStateOf(false) }
     var confirmBlock by remember(thread.conversationId) { mutableStateOf(false) }
     var verifying by remember(thread.conversationId) { mutableStateOf(preview.verifyOpen) }
@@ -223,8 +235,11 @@ fun ThreadPane(
         searchOpen = !searchOpen
         if (!searchOpen) { searchQuery = ""; searchDay = null }
     })
+    // __GROUP_COMMENTS_2026_11_21__ one side panel at a time: the comments replace the info panel.
+    val commentThread = thread.commentThread?.takeIf { commentActions != null && isGroup }
+    LaunchedEffect(commentThread?.postId) { if (commentThread != null) infoOpen = false }
     val chrome = ThreadChromeActions(
-        onOpenInfo = { infoOpen = true },
+        onOpenInfo = { infoOpen = true; if (commentThread != null) commentActions?.onClose?.invoke() },
         onOpenSearch = toggleSearch,
         // __DESKTOP_CALL_UI_2026_09_23__ 1:1 only — like iOS, which offers no call in a
         // group, and never in a bot or radio thread: neither has a peer that can answer.
@@ -237,6 +252,8 @@ fun ThreadPane(
         // 1:1 only: `setOfflineOnly` is a 1:1 path, and a control that sent nothing would
         // be worse than none.
         onSetOfflineOnly = onSetOfflineOnly?.takeIf { thread.kind == ConversationKind.DIRECT },
+        // __DESKTOP_1_6_PARITY__ 1:1 only, as on both phones.
+        onAlive = if (isDirect && onAliveCheckIn != null && thread.composer.enabled) ({ aliveOpen = true }) else null,
         onUnpin = if (thread.pinned != null && thread.pinCanToggle) ({ onPin(null) }) else null,
         onRename = if (isGroup && thread.groupAdmin) ({ renaming = true }) else null,
         onEditDescription = if (isGroup && thread.groupCanEditInfo) ({ describing = true }) else null,
@@ -264,12 +281,25 @@ fun ThreadPane(
         onReportMember = if (isGroup && onReportMember != null) ({ addr -> reportingMember = addr; reportOpen = false; infoOpen = false }) else null,
         onSetMemberBlocked = onSetMemberBlocked?.takeIf { isGroup },
         onReplyPrivatelyToMember = onReplyPrivatelyToMember?.takeIf { isGroup }?.let { f -> { addr: String -> infoOpen = false; f(addr) } },
+        groupSettings = groupSettingsActions?.takeIf { isGroup && thread.groupSettings != null }?.let { g ->
+            // "Message an admin" closes the panel like Reply privately does.
+            GroupSettingsActions(
+                g.onSetType, g.onSetPublic, g.onSetPrivate, g.onResetLink, g.onSetPostPolicy, g.onSetReactions,
+                g.onSetWelcome, g.onSetAdminDMs, g.onUnban, { addr -> infoOpen = false; g.onMessageAdmin(addr) },
+                g.onDissolve, g.onDeleteForMe, g.onLinkEditorClosed, g.onCopy, g.onSetComments,
+            )
+        },
     )
+    val dissolved = isGroup && thread.groupSettings?.dissolved == true
 
     Box(
         modifier.fillMaxSize().onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when {
+                // __GROUP_COMMENTS_2026_11_21__ Esc: first the reply strip, then the thread.
+                e.key == Key.Escape && commentThread != null && commentActions != null -> {
+                    if (commentThread.replyingTo != null) commentActions.onCancelReply() else commentActions.onClose(); true
+                }
                 e.key == Key.Escape && infoOpen -> { infoOpen = false; true }
                 e.key == Key.Escape && searchOpen -> { searchOpen = false; searchQuery = ""; searchDay = null; true }
                 e.key == Key.F && (e.isMetaPressed || e.isCtrlPressed) && toggleSearch != null -> {
@@ -287,7 +317,14 @@ fun ThreadPane(
         // extra steps. It provides `LocalMediaOpener`; the bubbles read it.
         WithMediaViewer {
           Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            // __WALLPAPER_BLUR_2026_11_21__ The thread (wallpaper + messages) runs edge to edge;
+            // the header and the composer FLOAT over it as frosted bars (`frostedBar`, Glass.kt).
+            // The layout measures the bars first and hands their heights to the thread as
+            // insets, so the first and last rows can still scroll fully into the clear.
+            FrostedThreadLayout(
+              Modifier.weight(1f).fillMaxHeight(),
+              top = {
+              Column(Modifier.fillMaxWidth().frostedBar(edgeAtBottom = true)) {
                 ThreadHeaderBar(
                     thread = thread,
                     actions = chrome,
@@ -296,20 +333,21 @@ fun ThreadPane(
                     wallpaperActive = pickerOpen || wallpaper != WallpaperId.NONE,
                     menuOpen = headerMenu,
                     onMenuOpen = { headerMenu = it },
+                    ground = Color.Transparent,
                 )
-                Hairline()
                 if (reportOpen && onReport != null) {
+                    Hairline()
                     ReportPanel(
                         isGroup = thread.kind == ConversationKind.GROUP,
                         alreadyReported = false,
                         onSubmit = { r, d, b -> onReport(r, d, b) },
                         onClose = { reportOpen = false },
                     )
-                    Hairline()
                 }
                 // __GROUP_MEMBER_MODERATION_2027__ the same sheet, about ONE member.
                 val member = reportingMember?.let { a -> thread.groupMembers.firstOrNull { it.address == a } }
                 if (member != null && onReportMember != null) {
+                    Hairline()
                     ReportPanel(
                         isGroup = false,
                         alreadyReported = false,
@@ -317,69 +355,36 @@ fun ThreadPane(
                         onSubmit = { r, d, b -> onReportMember(member.address, r, d, b) },
                         onClose = { reportingMember = null },
                     )
-                    Hairline()
                 }
-                thread.pinned?.let { PinnedBar(it, canUnpin = thread.pinCanToggle) { onPin(null) } }
+                thread.pinned?.let { Hairline(); PinnedBar(it, canUnpin = thread.pinCanToggle) { onPin(null) } }
                 // __DESKTOP_OFFLINE_ONLY_2026_10_29__ A restricted conversation says so, and
                 // says how many others have confirmed. A number below the total is the HONEST
                 // state — nothing can make another client refuse the internet — so it is shown
                 // rather than rounded up to "everyone".
                 if (thread.offlineOnly) OfflineOnlyBar(thread.offlineOnlyConfirmed)
+                // __DESKTOP_1_6_PARITY__ the check-in countdowns, while either side has one.
+                if (isDirect && onAliveCheckIn != null) AliveBar(
+                    thread.alive, thread.title,
+                    onConfirm = { onAliveCheckIn(com.oshi.desktop.msg.AliveCheckInPayload.Kind.CONFIRMED, thread.alive.mine?.intervalSeconds ?: 86_400L) },
+                    onOpen = { aliveOpen = true },
+                )
                 thread.botSealing?.let { BotSealLabel(it) }
-
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    // __DESKTOP_MEDIA_GALLERY_2026_10_29__ The grid REPLACES the log rather
-                    // than floating over it: it is a different way of looking at the same
-                    // conversation, not a dialog about one message, and a half-covered thread
-                    // behind a grid is two things to read at once.
-                    if (galleryOpen) {
-                        MediaGalleryPane(thread.media, thread.links, initialTab = LocalThreadChromePreview.current.galleryTab) { galleryOpen = false }
-                    } else if (searchOpen) {
-                        // The matches REPLACE the log while searching, for the same reason the
-                        // gallery does: a filtered view and the full thread behind it are two
-                        // conversations to read at once.
-                        val matches = remember(thread.messages, searchQuery, searchDay) {
-                            com.oshi.desktop.ui.state.ThreadSearch.apply(thread.messages, searchQuery, searchDay)
-                        }
-                        val days = remember(thread.messages) {
-                            com.oshi.desktop.ui.state.ThreadSearch.daysWithMessages(thread.messages)
-                        }
-                        ThreadSearchPane(
-                            matches = matches,
-                            total = thread.messages.size,
-                            query = searchQuery,
-                            onQuery = { searchQuery = it },
-                            days = days,
-                            day = searchDay,
-                            onDay = { searchDay = it },
-                            thread = thread,
-                            wallpaper = wallpaper,
-                            today = today,
-                            onClose = { searchOpen = false; searchQuery = ""; searchDay = null },
-                        )
-                    } else if (thread.messages.isEmpty()) {
-                        EmptyThread(thread.kind)
-                    } else {
-                        MessageLog(thread, wallpaper, viewOnce, revealed, onReveal, onReact, onEditMessage, onDeleteMessage, today, onReply, onPin, onDeleteForMe, onForward, onVote, onCopy, onReplyPrivately)
-                    }
-                    if (pickerOpen) {
-                        Box(Modifier.fillMaxSize().padding(OshiTheme.lg), contentAlignment = Alignment.TopEnd) {
-                            WallpaperPicker(
-                                current = wallpaper,
-                                onPick = { onPickWallpaper(it) },
-                                onClose = { pickerOpen = false },
-                            )
-                        }
-                    }
-                }
-
-                notice?.let { NoticeBar(it) }
-                Hairline()
+                // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ never mistaken for an OSHI conversation.
+                thread.meshCore?.let { MeshCoreNoteBar(it) }
+              }
+              },
+              bottom = {
+              Column(Modifier.fillMaxWidth().frostedBar(edgeAtBottom = false)) {
+                notice?.let { NoticeBar(it); Hairline() }
                 if (thread.groupBlocked) BlockedGroupBanner { onSetGroupBlocked(false) }
+                // __GROUP_INFO_SETTINGS_2026_11_20__ §2.9: read-only, with "Delete chat" (this device).
+                if (dissolved) DissolvedGroupBanner(onDeleteChat = onDeleteGroup)
                 if (thread.contactBlocked && onSetContactBlocked != null) BlockedContactBanner { onSetContactBlocked(false) }
                 if (replyingTo != null && thread.composer.enabled) ReplyBanner(replyingTo, onCancelReply)
+                // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ "128/133", then "2 messages" once it will be split.
+                thread.meshCore?.takeIf { thread.composer.enabled }?.let { MeshCoreCounterRow(it, draft) }
                 // __CONVERSATION_BLOCK_2027__ the banner above already says why; no second, closed composer under it.
-                if (!(thread.contactBlocked && onSetContactBlocked != null)) Composer(thread.conversationId, thread.composer, busy, draft, onDraft, onSend, onAttach, onVoiceNote,
+                if (!(thread.contactBlocked && onSetContactBlocked != null) && !dissolved) Composer(thread.conversationId, thread.composer, busy, draft, onDraft, onSend, onAttach, onVoiceNote,
                     // __GROUP_GIF_2026_11_16__ Both phones now offer GIFs & stickers in groups
                     // (Android ebddb827, iOS c8f0df22). The pick rides the group media path
                     // (`ChatShellModel.attach` → `OshiClient.sendGroupFile`): wire type `photo`,
@@ -407,22 +412,115 @@ fun ThreadPane(
                     // has no group fan-out at all, so offering it in a group would be a
                     // control that cannot work rather than one that works badly.
                     onSendContact = onSendContact?.takeIf { thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT },
+                    // __DESKTOP_1_6_PARITY__ 1:1 only for now (no group fan-out of a place built yet).
+                    onSendLocation = onSendLocation?.takeIf { thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT },
+                    locationTitle = t("location.ping.title_to", thread.title),
                     // The card's subject is never the person you are sending it to.
                     contacts = contacts.filterNot { it.address == thread.conversationId },
                     onDisguise = onDisguise?.takeIf { thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT },
                     // __VIEW_ONCE_DESKTOP_2027__ 1:1 only: iOS sends group media with isViewOnce false.
                     onAttachViewOnce = onAttachViewOnce?.takeIf { thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT },
-                    voiceViewOnceAllowed = thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT)
+                    voiceViewOnceAllowed = thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT,
+                    textOnly = thread.kind == com.oshi.desktop.ui.state.ConversationKind.MESHCORE)
+              }
+              },
+            ) { insets ->
+                Box(Modifier.fillMaxSize()) {
+                    // __DESKTOP_MEDIA_GALLERY_2026_10_29__ The grid REPLACES the log rather
+                    // than floating over it: it is a different way of looking at the same
+                    // conversation, not a dialog about one message, and a half-covered thread
+                    // behind a grid is two things to read at once.
+                    // Only the LOG scrolls under the bars; the gallery, the search and the empty
+                    // state keep to the clear area between them.
+                    if (galleryOpen) Box(Modifier.fillMaxSize().padding(insets)) {
+                        MediaGalleryPane(thread.media, thread.links, initialTab = LocalThreadChromePreview.current.galleryTab) { galleryOpen = false }
+                    } else if (searchOpen) Box(Modifier.fillMaxSize().padding(insets)) {
+                        // The matches REPLACE the log while searching, for the same reason the
+                        // gallery does: a filtered view and the full thread behind it are two
+                        // conversations to read at once.
+                        val matches = remember(thread.messages, searchQuery, searchDay) {
+                            com.oshi.desktop.ui.state.ThreadSearch.apply(thread.messages, searchQuery, searchDay)
+                        }
+                        val days = remember(thread.messages) {
+                            com.oshi.desktop.ui.state.ThreadSearch.daysWithMessages(thread.messages)
+                        }
+                        ThreadSearchPane(
+                            matches = matches,
+                            total = thread.messages.size,
+                            query = searchQuery,
+                            onQuery = { searchQuery = it },
+                            days = days,
+                            day = searchDay,
+                            onDay = { searchDay = it },
+                            thread = thread,
+                            wallpaper = wallpaper,
+                            today = today,
+                            onClose = { searchOpen = false; searchQuery = ""; searchDay = null },
+                        )
+                    } else if (thread.messages.isEmpty()) {
+                        Column(Modifier.fillMaxSize().padding(insets)) {
+                            // __GROUP_INFO_SETTINGS_2026_11_20__ §2.5: the welcome, at the top of the new chat.
+                            thread.groupSettings?.welcomeShown?.let { GroupWelcomeRow(it, Modifier.padding(horizontal = OshiTheme.xl)) }
+                            Box(Modifier.weight(1f)) { EmptyThread(thread.kind) }
+                        }
+                    } else {
+                        // __GROUP_INFO_SETTINGS_2026_11_20__ §2.3: only the allowed reactions are offered.
+                        val reactionRule = thread.groupSettings?.settings
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalAllowedReactions provides reactionRule?.takeIf { it.reactions == com.oshi.desktop.group.GroupSettings.ReactionMode.SOME }?.allowedReactions,
+                            LocalFailedRetry provides LocalMeshCoreRetryAction.current?.takeIf { thread.kind == ConversationKind.MESHCORE },
+                        ) {
+                            MessageLog(thread, wallpaper, viewOnce, revealed, onReveal, onReact, onEditMessage, onDeleteMessage, today, onReply, onPin, onDeleteForMe, onForward, onVote, onCopy, onReplyPrivately,
+                                onOpenComments = commentActions?.onOpen, insets = insets)
+                        }
+                    }
+                    if (pickerOpen) {
+                        Box(Modifier.fillMaxSize().padding(insets).padding(OshiTheme.lg), contentAlignment = Alignment.TopEnd) {
+                            WallpaperPicker(
+                                current = wallpaper,
+                                onPick = { onPickWallpaper(it) },
+                                onClose = { pickerOpen = false },
+                            )
+                        }
+                    }
+                }
             }
-            if (infoOpen) ThreadInfoPanel(thread, chrome, onClose = { infoOpen = false })
+            if (commentThread != null && commentActions != null) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalAllowedReactions provides thread.groupSettings?.settings?.takeIf { it.reactions == com.oshi.desktop.group.GroupSettings.ReactionMode.SOME }?.allowedReactions,
+                ) {
+                    CommentsPanel(
+                        view = commentThread,
+                        actions = commentActions,
+                        wallpaper = wallpaper,
+                        canReact = thread.groupSettings?.settings?.reactionsOff != true,
+                        onReact = onReact,
+                        onEdit = onEditMessage,
+                        onDelete = onDeleteMessage,
+                        onDeleteForMe = onDeleteForMe,
+                        onCopy = onCopy,
+                    )
+                }
+            } else if (infoOpen) ThreadInfoPanel(thread, chrome, onClose = { infoOpen = false })
           }
         }
 
+        if (aliveOpen && onAliveCheckIn != null) AliveSheet(
+            thread.alive, thread.title,
+            onSend = { k, iv -> onAliveCheckIn(k, iv) },
+            onDismiss = { aliveOpen = false },
+        )
         if (renaming) TextEditDialog(t("mail.drive.rename"), thread.title, 100, singleLine = true, onSave = onRenameGroup, onDismiss = { renaming = false })
         if (describing) TextEditDialog(t("group.edit_description"), thread.groupDescription.orEmpty(), 500, singleLine = false, onSave = onSetGroupDescription, onDismiss = { describing = false })
         if (inviting) thread.groupInviteLink?.let { InviteLinkDialog(it, onCopy) { inviting = false } }
         if (confirmLeave) ConfirmDestructiveDialog(t("confirm_leave_group"), null, t("groups.leave"), onConfirm = onLeaveGroup, onDismiss = { confirmLeave = false })
-        if (confirmDelete) ConfirmDestructiveDialog(t("confirm_delete_group"), null, t("button_delete_group"), onConfirm = onDeleteGroup, onDismiss = { confirmDelete = false })
+        if (confirmDelete) {
+            val gs = chrome.groupSettings
+            val view = thread.groupSettings
+            // __GROUP_INFO_SETTINGS_2026_11_20__ §2.9: an admin picks "for everyone" or "for me".
+            if (gs != null && view != null) GroupSettingsDialogs(GroupSettingsDialog.DELETE, view, thread.groupInviteLink, gs) { confirmDelete = false }
+            else ConfirmDestructiveDialog(t("confirm_delete_group"), null, t("button_delete_group"), onConfirm = onDeleteGroup, onDismiss = { confirmDelete = false })
+        }
         if (confirmBlock && onSetContactBlocked != null) ConfirmDestructiveDialog(
             t("block_contact_confirm_title"), t("block_contact_confirm_message"), t("chat.block"),
             onConfirm = { onSetContactBlocked(true) }, onDismiss = { confirmBlock = false },
@@ -446,6 +544,44 @@ fun ThreadPane(
     }
 }
 
+// ---------------------------------------------------------------------------- the frosted layout
+
+/**
+ * __WALLPAPER_BLUR_2026_11_21__ [content] fills the whole column; [top] and [bottom] are
+ * measured FIRST, then placed over it, and their heights reach [content] as insets.
+ *
+ * Placement order is draw order: the thread is placed before the bars so that, when a bar's
+ * `frostedBar` runs its backdrop blur, the thread is already in the canvas under it.
+ */
+@Composable
+private fun FrostedThreadLayout(
+    modifier: Modifier,
+    top: @Composable () -> Unit,
+    bottom: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val bar = constraints.copy(minWidth = w, minHeight = 0)
+        val topPlaceables = subcompose(FrostedSlot.TOP, top).map { it.measure(bar) }
+        val topH = topPlaceables.maxOfOrNull { it.height } ?: 0
+        val bottomPlaceables = subcompose(FrostedSlot.BOTTOM, bottom)
+            .map { it.measure(bar.copy(maxHeight = (h - topH).coerceAtLeast(0))) }
+        val bottomH = bottomPlaceables.maxOfOrNull { it.height } ?: 0
+        val insets = PaddingValues(top = topH.toDp(), bottom = bottomH.toDp())
+        val contentPlaceables = subcompose(FrostedSlot.CONTENT) { content(insets) }
+            .map { it.measure(constraints.copy(minWidth = w, minHeight = h)) }
+        layout(w, h) {
+            contentPlaceables.forEach { it.place(0, 0) }
+            topPlaceables.forEach { it.place(0, 0) }
+            bottomPlaceables.forEach { it.place(0, h - bottomH) }
+        }
+    }
+}
+
+private enum class FrostedSlot { TOP, BOTTOM, CONTENT }
+
 // ---------------------------------------------------------------------------- the log
 
 @Composable
@@ -466,6 +602,10 @@ private fun MessageLog(
     onVote: (messageId: String, optionIndex: Int) -> Unit = { _, _ -> },
     onCopy: (String) -> Unit = {},
     onReplyPrivately: (String) -> Unit = {},
+    /** __GROUP_COMMENTS_2026_11_21__ open the comment thread of a post (null = no bars). */
+    onOpenComments: ((String) -> Unit)? = null,
+    /** __WALLPAPER_BLUR_2026_11_21__ the frosted bars' heights: the list scrolls under them. */
+    insets: PaddingValues = PaddingValues(),
 ) {
     val listState = rememberLazyListState()
     val targets = thread.forwardTargets
@@ -492,9 +632,15 @@ private fun MessageLog(
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = OshiTheme.xl),
         state = listState,
-        contentPadding = PaddingValues(vertical = OshiTheme.lg),
+        contentPadding = PaddingValues(
+            top = OshiTheme.lg + insets.calculateTopPadding(),
+            bottom = OshiTheme.lg + insets.calculateBottomPadding(),
+        ),
     ) {
         itemsIndexedByKey(thread.messages) { index, row ->
+            // __GROUP_INFO_SETTINGS_2026_11_20__ §2.5: the one welcome row, above the first message
+            // (inside its item, so the indices the follow-newest logic counts do not move).
+            if (index == 0) thread.groupSettings?.welcomeShown?.let { GroupWelcomeRow(it) }
             val previous = thread.messages.getOrNull(index - 1)
             val next = thread.messages.getOrNull(index + 1)
             val separator = DayBreaks.separatorAbove(previous?.stamp, row.stamp, today)
@@ -510,6 +656,8 @@ private fun MessageLog(
                 DayBreaks.RowKey(next.fromMe, next.stamp),
             )
 
+            val channel = thread.kind == ConversationKind.GROUP &&
+                thread.groupSettings?.type == com.oshi.desktop.group.GroupType.ADMIN_ONLY
             MessageBubbleRow(
                 row = row,
                 grouped = grouped,
@@ -519,7 +667,7 @@ private fun MessageLog(
                 revealed = row.id in revealed,
                 onReveal = { onReveal(row.id) },
                 // __GROUP_E2E_V2_2026_09_23__ groups too (GROUP_E2E_V2_SPEC §2.3-2.4): edit own, delete own or as admin.
-                onReact = if (thread.kind == ConversationKind.DIRECT || thread.kind == ConversationKind.GROUP) { emoji -> onReact(row.id, emoji) } else null,
+                onReact = if (thread.kind == ConversationKind.DIRECT || (thread.kind == ConversationKind.GROUP && thread.groupSettings?.settings?.reactionsOff != true)) { emoji -> onReact(row.id, emoji) } else null,
                 // __EDIT_OFFERED_ON_THINGS_THE_PHONES_REFUSE_2026_11_05__
                 // `row.attachment == null && row.poll == null` added. This used
                 // to gate on ownership alone, so Edit appeared under a photo
@@ -550,8 +698,14 @@ private fun MessageLog(
                 // __REPLY_PRIVATELY_DESKTOP_2027__ someone else's message in a group (not deleted).
                 onReplyPrivately = if (thread.kind == ConversationKind.GROUP && !row.fromMe && !row.deleted &&
                     row.senderAddress.isNotBlank() && thread.groupMembers.none { it.self && it.address == row.senderAddress }) { { onReplyPrivately(row.id) } } else null,
-                showSender = thread.kind == ConversationKind.GROUP &&
+                showSender = (thread.kind == ConversationKind.GROUP || thread.meshCore?.isChannel == true) &&
                     (separator != null || previous == null || previous.fromMe || previous.who != row.who),
+                // __GROUP_COMMENTS_2026_11_21__ §2.12.6 "💬 N comments" under each post.
+                belowBubble = row.comments?.takeIf { onOpenComments != null && !row.deleted }?.let { n ->
+                    { CommentsBar(n, open = thread.commentThread?.postId.equals(row.id, ignoreCase = true), inCard = channel) { onOpenComments!!(row.id) } }
+                },
+                // __BUBBLE_MEDIA_2026_11_21__ a channel (admins-only group) draws its posts as cards.
+                channelPost = channel,
             )
         }
     }
@@ -563,7 +717,7 @@ private fun MessageLog(
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = OshiTheme.xl, bottom = OshiTheme.lg)
+                .padding(end = OshiTheme.xl, bottom = OshiTheme.lg + insets.calculateBottomPadding())
                 .size(40.dp)
                 .clip(CircleShape)
                 .background(if (hovered.value) OshiTheme.brand else OshiTheme.surfaceElevated)
@@ -635,6 +789,7 @@ private fun EmptyThread(kind: ConversationKind) {
                 ConversationKind.GROUP -> t("conv.thread.empty.group")
                 ConversationKind.BOT -> t("conv.thread.empty.bot")
                 ConversationKind.LORA -> t("conv.thread.empty.lora")
+                ConversationKind.MESHCORE -> t("pc.meshcore.empty")
             },
         )
     }
@@ -738,15 +893,23 @@ private fun Composer(
      */
     onSendContact: ((cardAddress: String) -> Unit)? = null,
     contacts: List<ContactRow> = emptyList(),
+    /** __DESKTOP_1_6_PARITY__ "Ping a place"; null hides the tile (groups, bots, radio). */
+    onSendLocation: ((Double, Double, String?) -> Unit)? = null,
+    locationTitle: String = "",
     onDisguise: (() -> Unit)? = null,
     onAttachViewOnce: (() -> Unit)? = null,
     voiceViewOnceAllowed: Boolean = false,
     onPickImage: (() -> java.io.File?)? = null,
     /** (file, discardAfterSend, viewOnce) — viewOnce only ever true when [onAttachViewOnce] is offered. */
     onAttachFile: ((java.io.File, Boolean, Boolean) -> Unit)? = null,
+    /** __MESHCORE_INTEROP_DESKTOP_2026_11_25__ a radio that carries text only: no "+", no microphone. */
+    textOnly: Boolean = false,
 ) {
     if (!composer.enabled && !busy) {
         DisabledComposer(composer)
+        // __DESKTOP_BOT_COMMANDS_2026_11_24__ a bot's channel is read-only, but its menu is
+        // not: picking a command opens the group the bot answers in with `/cmd ` typed.
+        BotThreadMenu(conversationId)
         return
     }
 
@@ -817,11 +980,22 @@ private fun Composer(
     var gifOpen by remember(conversationId) { mutableStateOf(false) }   // __GIF_PACK_2026_09_23__
     var panelOpen by remember(conversationId) { mutableStateOf(preview.panelOpen) } // __ATTACH_PANEL_2027__
     var pollOpen by remember(conversationId) { mutableStateOf(preview.pollOpen) }  // __DESKTOP_POLL_COMPOSER_2026_10_29__
+    var locationOpen by remember(conversationId) { mutableStateOf(false) }  // __DESKTOP_1_6_PARITY__
     // __MENTIONS_2026_09_23__ the typed `@query` (cursor = end of draft) and the members picked.
     var picked by remember(conversationId) { mutableStateOf(listOf<com.oshi.desktop.group.MentionWire.Mention>()) }
     LaunchedEffect(draft.isEmpty()) { if (draft.isEmpty()) picked = emptyList() }
     val query = if (mentionMembers.isEmpty()) null else com.oshi.desktop.group.MentionWire.activeQuery(draft, draft.length)
     val candidates = query?.let { mentionCandidates(mentionMembers, it.second) }.orEmpty()
+    // __COMPOSER_COMPLETIONS_2026_11_24__ the keyboard's row in the open list; Esc hides the
+    // list until the typed token changes.
+    var completionIndex by remember(conversationId, candidates) { mutableStateOf(0) }
+    var dismissedFor by remember(conversationId) { mutableStateOf<String?>(null) }
+    // __DESKTOP_BOT_COMMANDS_2026_11_24__ the `/` menu: OSHI's commands + the commands of the
+    // bots that serve this conversation (LocalBotCommands), filtered as it is typed.
+    val botCommandsOf = LocalBotCommands.current
+    val botCommands = remember(conversationId, botCommandsOf) { botCommandsOf(conversationId) }
+    val slash = remember(draft, botCommands) { com.oshi.desktop.msg.SlashCommands.matches(draft, botCommands) }
+    var slashIndex by remember(conversationId, slash) { mutableStateOf(0) }
     val pick: (com.oshi.desktop.group.MentionWire.Mention) -> Unit = { m ->
         val at = query?.first
         if (at != null) {
@@ -831,11 +1005,19 @@ private fun Composer(
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(OshiTheme.background)) {
+    // __WALLPAPER_BLUR_2026_11_21__ no ground of its own: it sits in the frosted bottom bar.
+    Column(Modifier.fillMaxWidth()) {
         if (gifOpen && onGif != null) {
             GifPicker(
                 onPick = { bytes, name -> gifOpen = false; onGif(GifOutbox.write(bytes, name)) },
                 onClose = { gifOpen = false },
+            )
+        }
+        if (locationOpen && onSendLocation != null) {
+            LocationPingDialog(
+                title = locationTitle.ifBlank { t("location.ping.title") },
+                onSend = { la, lo, label -> locationOpen = false; onSendLocation(la, lo, label) },
+                onDismiss = { locationOpen = false },
             )
         }
         if (pollOpen && onCreatePoll != null) {
@@ -858,11 +1040,20 @@ private fun Composer(
         // picker and never beside it: both are completions of what is being typed, and two
         // lists stacked over one composer is a menu about a menu. The mention picker wins
         // because an `@` is already an answer to a narrower question.
-        val slash = remember(draft) { com.oshi.desktop.msg.SlashCommands.matches(draft) }
-        if (candidates.isEmpty() && slash.isNotEmpty() && !busy) {
-            SlashMenu(slash) { onDraft(com.oshi.desktop.msg.SlashCommands.completion(it)) }
+        val mentionOpen = candidates.isNotEmpty() && !busy && dismissedFor != draft
+        val slashOpen = !mentionOpen && slash.isNotEmpty() && !busy && dismissedFor != draft
+        // __BOTS_PHASE1_2026_11_24__ contract §4.4: a click sends the command now, the row's
+        // arrow (or Tab) inserts `/name ` for arguments, an `<arg>` command always inserts.
+        val pickSlash: (com.oshi.desktop.msg.SlashCommands.Command, Boolean) -> Unit = { c, insert ->
+            when (com.oshi.desktop.msg.SlashCommands.pickAction(c, insert)) {
+                com.oshi.desktop.msg.SlashCommands.Pick.INSERT -> onDraft(com.oshi.desktop.msg.SlashCommands.completion(c))
+                com.oshi.desktop.msg.SlashCommands.Pick.SEND -> { onDraft(c.command); onSend() }
+            }
         }
-        if (candidates.isNotEmpty() && !busy) MentionPicker(candidates, pick)
+        if (slashOpen) {
+            SlashMenu(slash, slashIndex, onInsert = { pickSlash(it, true) }) { pickSlash(it, false) }
+        }
+        if (mentionOpen) MentionPicker(candidates, pick, selected = completionIndex)
         if (voiceProblem != null) {
             Text(voiceProblem!!, fontSize = 11.sp, color = OshiTheme.warning, modifier = Modifier.padding(horizontal = OshiTheme.lg, vertical = OshiTheme.xs))
         }
@@ -894,6 +1085,7 @@ private fun Composer(
                 videoNote = onVideoNote != null && !recording,
                 disguise = onDisguise != null,
                 camera = onAttachFile != null && !recording,
+                location = onSendLocation != null,
             )
             if (onAttachViewOnce != null && composer.attachEnabled) {
                 ViewOnceToggle(attachOnce, t("media_picker.view_once.description"), { attachOnce = it },
@@ -922,6 +1114,7 @@ private fun Composer(
                         AttachmentPanelSpec.Tile.POLL -> if (!busy) pollOpen = true
                         AttachmentPanelSpec.Tile.VIDEO_NOTE -> if (!busy) videoOpen = true
                         AttachmentPanelSpec.Tile.DISGUISE -> onDisguise?.invoke()
+                        AttachmentPanelSpec.Tile.LOCATION -> if (!busy) locationOpen = true
                     }
                 },
                 onClose = { panelOpen = false },
@@ -1028,61 +1221,109 @@ private fun Composer(
             return@Column
         }
 
+        // __COMPOSER_PILL_2026_11_23__ The Google-app search bar (user request 23/11, same as
+        // Android 99c1844d): ONE pill holding "+", the text and the camera shortcut, and beside
+        // it a circle of the same height — the mic while the field is empty (or a recording
+        // runs), send once there is text. The pill carries the fill and the outline (brand
+        // while anything inside has focus); the field inside has no box of its own.
+        val showMic = !textOnly && (recording || (chrome.captureButtonsVisible && !busy))
         Row(
             Modifier.fillMaxWidth().padding(OshiTheme.md),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm),
         ) {
-            AttachButton(
-                enabled = (composer.attachEnabled || onDisguise != null) && !busy,
-                open = whyOpen || panelOpen,
-                onClick = {
-                    // __ATTACH_PANEL_2027__ "+" opens the panel; it used to open the chooser.
-                    if (composer.attachEnabled || onDisguise != null) { whyOpen = false; panelOpen = !panelOpen }
-                    else whyOpen = !whyOpen
-                },
-            )
+            ComposerPill(Modifier.weight(1f)) {
+                // __MESHCORE__ textOnly (MeshCore conversations): no "+", no capture buttons.
+                if (!textOnly) AttachButton(
+                    enabled = (composer.attachEnabled || onDisguise != null) && !busy,
+                    open = whyOpen || panelOpen,
+                    onClick = {
+                        // __ATTACH_PANEL_2027__ "+" opens the panel; it used to open the chooser.
+                        if (composer.attachEnabled || onDisguise != null) { whyOpen = false; panelOpen = !panelOpen }
+                        else whyOpen = !whyOpen
+                    },
+                )
 
-            androidx.compose.animation.AnimatedVisibility(
-                visible = chrome.captureButtonsVisible,
-                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
-                    androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(220), expandFrom = Alignment.Start),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
-                    androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(220), shrinkTowards = Alignment.Start),
-            ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm)) {
-            // __ATTACH_PANEL_2027__ GIF · Poll · Contact · Disguise · Video note live in the
-            // "+" panel now (as on both phones); only the voice note stays one click away.
-            VoiceButton(recording) {
-                if (recording) {
-                    recording = false
-                    // __VOICE_EFFECTS_DESKTOP_2027__ to the preview (voice, view-once), not straight out.
-                    when (val result = voice.stopForPreview()) {
-                        is com.oshi.desktop.media.VoicePreviewStop.Captured -> { voiceProblem = null; voicePreview = result.recording }
-                        is com.oshi.desktop.media.VoicePreviewStop.Failure -> voiceProblem = result.reason.message
+                // __DESKTOP_BOT_COMMANDS_2026_11_24__ Telegram's "Menu" button: shown when a bot
+                // serves this conversation; it opens (or closes) the full `/` list.
+                if (botCommands.isNotEmpty()) {
+                    BotMenuButton(open = slashOpen && draft.trim() == "/", enabled = !busy) {
+                        if (draft.trim() == "/") onDraft("") else if (draft.isEmpty()) onDraft("/")
                     }
-                } else {
-                    when (val result = voice.startRecording()) {
-                        RecordingStart.Started -> { recording = true; voiceProblem = null }
-                        is RecordingStart.Failure -> voiceProblem = result.reason.message
+                }
+
+                DraftField(
+                    draft = draft,
+                    busy = busy,
+                    onDraft = onDraft,
+                    // With the `@` picker open, Enter picks the highlighted member instead of sending.
+                    onEnter = { if (mentionOpen) pick(candidates[completionIndex.coerceIn(0, candidates.lastIndex)]) else if (canSend) onSend() },
+                    onNavKey = { key ->
+                        when {
+                            mentionOpen -> when (val a = CompletionKeys.reduce(key, completionIndex, candidates.size)) {
+                                is CompletionKeys.Action.Move -> { completionIndex = a.index; true }
+                                is CompletionKeys.Action.Pick -> { pick(candidates[a.index]); true }
+                                CompletionKeys.Action.Dismiss -> { dismissedFor = draft; true }
+                                CompletionKeys.Action.None -> false
+                            }
+                            // Enter on an exact, complete command sends it (`/help` + Enter), as in
+                            // Telegram; otherwise Enter/Tab complete the highlighted row.
+                            slashOpen -> when (val a = CompletionKeys.reduce(key, slashIndex, slash.size)) {
+                                is CompletionKeys.Action.Move -> { slashIndex = a.index; true }
+                                is CompletionKeys.Action.Pick -> { pickSlash(slash[a.index], key == Key.Tab); true }
+                                CompletionKeys.Action.Dismiss -> { dismissedFor = draft; true }
+                                CompletionKeys.Action.None -> false
+                            }
+                            else -> false
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    highlight = MentionHighlight(picked, OshiTheme.brand),
+                    inPill = true,
+                )
+
+                // The camera shortcut, inside the pill like the Google bar's lens. Same gate as
+                // the "+" panel's camera tile; it steps aside while typing (ComposerChrome).
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = chrome.captureButtonsVisible && !textOnly && !recording && composer.attachEnabled && onAttachFile != null,
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+                        androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(220), expandFrom = Alignment.End),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                        androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(220), shrinkTowards = Alignment.End),
+                ) {
+                    PillIconButton(Glyph.CAMERA, t("chat.camera"), enabled = !busy) {
+                        if (!busy) {
+                            panelOpen = false; gifOpen = false; pollOpen = false; contactOpen = false
+                            // The armed View Once switch applies to the camera photo too.
+                            markupOnce = attachOnce && onAttachViewOnce != null
+                            attachOnce = false
+                            cameraOpen = true
+                        }
                     }
                 }
             }
-            }
-            }
 
-            DraftField(
-                draft = draft,
-                busy = busy,
-                onDraft = onDraft,
-                // With the `@` picker open, Enter picks the first member instead of sending.
-                onEnter = { if (candidates.isNotEmpty()) pick(candidates.first()) else if (canSend) onSend() },
-                modifier = Modifier.weight(1f),
-                expanded = chrome.fieldExpanded,
-                highlight = if (picked.isEmpty()) null else MentionHighlight(picked, OshiTheme.brand),
-            )
-
-            SendButton(canSend, busy, onSend)
+            if (showMic) {
+                // __ATTACH_PANEL_2027__ GIF · Poll · Contact · Disguise · Video note live in the
+                // "+" panel (as on both phones); the voice note stays one click away.
+                VoiceButton(recording) {
+                    if (recording) {
+                        recording = false
+                        // __VOICE_EFFECTS_DESKTOP_2027__ to the preview (voice, view-once), not straight out.
+                        when (val result = voice.stopForPreview()) {
+                            is com.oshi.desktop.media.VoicePreviewStop.Captured -> { voiceProblem = null; voicePreview = result.recording }
+                            is com.oshi.desktop.media.VoicePreviewStop.Failure -> voiceProblem = result.reason.message
+                        }
+                    } else {
+                        when (val result = voice.startRecording()) {
+                            RecordingStart.Started -> { recording = true; voiceProblem = null }
+                            is RecordingStart.Failure -> voiceProblem = result.reason.message
+                        }
+                    }
+                }
+            } else {
+                SendButton(canSend, busy, onSend, size = Metrics.composerPill)
+            }
         }
     }
 }
@@ -1095,20 +1336,74 @@ private fun Composer(
  * click — a disabled control that does nothing at all is read as broken, and the one thing
  * a user needs at that moment is the sentence explaining why.
  */
-/** __ATTACH_PANEL_2027__ The microphone; a red stop square while recording. */
+/**
+ * __COMPOSER_PILL_2026_11_23__ The pill: the surface tone, a faint outline that turns brand
+ * while anything inside it has focus. On the glass looks it keeps the raised glass the field
+ * used to carry. It grows with the field (five lines), so the corners are half the one-line
+ * height rather than a capsule that would turn into an ellipse.
+ */
 @Composable
-private fun VoiceButton(recording: Boolean, onClick: () -> Unit) {
+private fun ComposerPill(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(Metrics.composerPill / 2)
+    var focused by remember { mutableStateOf(false) }
+    val outline = when {
+        focused -> OshiTheme.brand
+        OshiTheme.glass != null -> Color.Transparent
+        else -> OshiTheme.separator.copy(alpha = 0.45f)
+    }
+    Row(
+        modifier
+            .heightIn(min = Metrics.composerPill)
+            .animateContentSize(androidx.compose.animation.core.tween(220))
+            .glass(shape, OshiTheme.surface, raised = true)
+            .border(Metrics.hairline, outline, shape)
+            .onFocusChanged { focused = it.hasFocus }
+            .padding(Metrics.composerPillInset),
+        verticalAlignment = Alignment.Bottom,
+        content = content,
+    )
+}
+
+/** A quiet round icon button for inside the pill (the camera shortcut). */
+@Composable
+private fun PillIconButton(glyph: Glyph, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val (source, hovered) = rememberRowInteraction()
-    val label = if (recording) t("voice.recording_stopped") else t("input.record_voice")
     Box(
         Modifier
             .size(Metrics.actionButton)
             .clip(CircleShape)
+            .background(if (hovered.value) OshiTheme.separator.copy(alpha = 0.18f) else Color.Transparent)
+            .focusRing(CircleShape)
+            .clickable(interactionSource = source, indication = null, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        GlyphIcon(glyph, if (enabled) Ink.strong else Ink.soft, 20.dp)
+    }
+}
+
+/**
+ * __ATTACH_PANEL_2027__ The microphone; a red stop square while recording.
+ * __COMPOSER_PILL_2026_11_23__ Now the round button BESIDE the pill, the pill's height, in the
+ * pill's tone (the Google bar's voice button); send takes its place once there is text.
+ */
+@Composable
+private fun VoiceButton(recording: Boolean, onClick: () -> Unit) {
+    val (source, hovered) = rememberRowInteraction()
+    val label = if (recording) t("voice.recording_stopped") else t("input.record_voice")
+    val glassy = OshiTheme.glass != null
+    Box(
+        Modifier
+            .size(Metrics.composerPill)
+            .then(
+                if (recording) Modifier.clip(CircleShape).background(OshiTheme.danger.copy(alpha = 0.16f))
+                else Modifier.glass(CircleShape, OshiTheme.surface, OshiTheme.separator.copy(alpha = 0.45f), raised = true)
+            )
             .background(
                 when {
-                    recording -> OshiTheme.danger.copy(alpha = 0.16f)
-                    hovered.value -> OshiTheme.surface
-                    else -> Color.Transparent
+                    !hovered.value || recording -> Color.Transparent
+                    glassy -> Color.White.copy(alpha = 0.06f)
+                    else -> OshiTheme.separator.copy(alpha = 0.14f)
                 }
             )
             .focusRing(CircleShape)
@@ -1127,7 +1422,8 @@ private fun AttachButton(enabled: Boolean, open: Boolean, onClick: () -> Unit) {
         Modifier
             .size(Metrics.actionButton)
             .clip(CircleShape)
-            .background(if (open || hovered.value) OshiTheme.surface else Color.Transparent)
+            // Inside the pill: the pill is already `surface`, so the hover is a tint over it.
+            .background(if (open || hovered.value) OshiTheme.separator.copy(alpha = 0.18f) else Color.Transparent)
             .focusRing(CircleShape)
             .clickable(
                 interactionSource = source,
@@ -1143,7 +1439,7 @@ private fun AttachButton(enabled: Boolean, open: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DraftField(
+internal fun DraftField(
     draft: String,
     busy: Boolean,
     onDraft: (String) -> Unit,
@@ -1152,13 +1448,23 @@ private fun DraftField(
     highlight: androidx.compose.ui.text.input.VisualTransformation? = null,
     /** __VIDEO_NOTE_2026_09_24__ typing: the box grows (animated) into the width the capture buttons freed. */
     expanded: Boolean = false,
+    /** __GROUP_COMMENTS_2026_11_21__ the hint (`cm_composer_hint` in a comment thread). */
+    placeholder: String? = null,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    /** __COMPOSER_COMPLETIONS_2026_11_24__ an open `@`/`/` list claims Up/Down/Enter/Tab/Esc first. */
+    onNavKey: ((Key) -> Boolean)? = null,
+    /** __COMPOSER_PILL_2026_11_23__ inside [ComposerPill]: no fill, border or ring of its own. */
+    inPill: Boolean = false,
 ) {
     val (source, hovered) = rememberRowInteraction()
     val vPad by androidx.compose.animation.core.animateDpAsState(
         if (expanded) OshiTheme.md else OshiTheme.sm, androidx.compose.animation.core.tween(220), label = "composer-pad",
     )
     Box(
-        modifier
+        if (inPill) modifier
+            .heightIn(min = Metrics.actionButton)
+            .padding(horizontal = OshiTheme.xs, vertical = (Metrics.actionButton - OshiTheme.xl) / 2)
+        else modifier
             .animateContentSize(androidx.compose.animation.core.tween(220))
             .then(
                 // OLED: the field is raised glass, a shade brighter under the pointer.
@@ -1167,18 +1473,31 @@ private fun DraftField(
                 else Modifier.clip(OshiTheme.radiusXl)
                     .background(if (hovered.value) OshiTheme.separator.copy(alpha = 0.12f) else OshiTheme.surface)
             )
-            .border(Metrics.hairline, if (expanded) OshiTheme.brand.copy(alpha = 0.35f) else Color.Transparent, OshiTheme.radiusXl)
+            // __WALLPAPER_BLUR_2026_11_21__ the flat field now sits on a frosted bar over the
+            // wallpaper, not on opaque white: a faint rim keeps it reading as a field there.
+            .border(
+                Metrics.hairline,
+                when {
+                    expanded -> OshiTheme.brand.copy(alpha = 0.35f)
+                    OshiTheme.glass == null -> OshiTheme.separator.copy(alpha = 0.35f)
+                    else -> Color.Transparent
+                },
+                OshiTheme.radiusXl,
+            )
             .focusRing(OshiTheme.radiusXl)
             .padding(horizontal = OshiTheme.md, vertical = vPad),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (draft.isEmpty()) {
             Text(
-                if (busy) t("report.sending") else t("placeholder_message"),
+                if (busy) t("report.sending") else placeholder ?: t("placeholder_message"),
                 style = OshiTheme.typography.bodyLarge,
                 color = Ink.soft,
             )
         }
+        // __STRICT_MODE_2026_11_22__ strict mode: nothing copied or cut OUT of the composer, paste
+        // IN only when "Block paste too" is off; the draft is withheld from the accessibility tree.
+        com.oshi.desktop.ui.ComposerClipboardScope {
         BasicTextField(
             value = draft,
             onValueChange = onDraft,
@@ -1189,15 +1508,24 @@ private fun DraftField(
             visualTransformation = highlight ?: androidx.compose.ui.text.input.VisualTransformation.None,
             // `lineLimit(1...5)` on the phone: grow to five lines, then scroll inside.
             maxLines = 5,
+            // In the pill, one line sits on the same baseline as the placeholder and the glyphs.
+            decorationBox = { inner ->
+                if (inPill) Box(contentAlignment = Alignment.CenterStart) { inner() } else inner()
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = OshiTheme.xl)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .strictClipboardKeys()
+                .strictText(placeholder ?: t("placeholder_message"))
                 // Enter sends and Shift+Enter is a newline. Consuming ONLY the unshifted
                 // key-down is what makes that true: returning true for the key-up as well
                 // would send twice, and consuming the shifted one would make a newline
                 // impossible in a field the phone lets grow to five lines.
                 .onPreviewKeyEvent { event ->
-                    if (event.key == Key.Enter && event.type == KeyEventType.KeyDown && !event.isShiftPressed) {
+                    if (event.type == KeyEventType.KeyDown && !event.isShiftPressed && onNavKey?.invoke(event.key) == true) {
+                        true
+                    } else if (event.key == Key.Enter && event.type == KeyEventType.KeyDown && !event.isShiftPressed) {
                         onEnter()
                         true
                     } else {
@@ -1205,15 +1533,16 @@ private fun DraftField(
                     }
                 },
         )
+        }
     }
 }
 
 @Composable
-private fun SendButton(canSend: Boolean, busy: Boolean, onSend: () -> Unit) {
+internal fun SendButton(canSend: Boolean, busy: Boolean, onSend: () -> Unit, size: androidx.compose.ui.unit.Dp = Metrics.sendButton) {
     val (source, hovered) = rememberRowInteraction()
     Box(
         Modifier
-            .size(Metrics.sendButton)
+            .size(size)
             // OLED: the send button is the one thing in the composer that glows.
             .brandGlow(CircleShape, radius = 14.dp, active = canSend)
             .then(
@@ -1314,7 +1643,8 @@ internal fun GroupAvatar(pictureBase64: String?, label: String, id: String, size
 private fun groupPictureBitmap(b64: String?): androidx.compose.ui.graphics.ImageBitmap? =
     com.oshi.desktop.group.GroupPicture.decodeBase64(b64)?.let { bytes ->
         runCatching {
-            org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
+            // __IMAGE_PIXEL_BOMB_2026_11_20__ header-checked before decoding.
+            com.oshi.desktop.media.SafeImage.decode(bytes)!!.toComposeImageBitmap()
         }.getOrNull()
     }
 
@@ -1806,29 +2136,61 @@ private fun ThreadSearchPane(
 @Composable
 private fun SlashMenu(
     commands: List<com.oshi.desktop.msg.SlashCommands.Command>,
+    selected: Int,
+    onInsert: ((com.oshi.desktop.msg.SlashCommands.Command) -> Unit)? = null,
     onPick: (com.oshi.desktop.msg.SlashCommands.Command) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(OshiTheme.surfaceElevated)) {
-        Hairline()
-        for (c in commands) {
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable { onPick(c) }
-                    .padding(horizontal = OshiTheme.xl, vertical = OshiTheme.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(c.command, style = OshiTheme.typography.labelMedium, color = OshiTheme.brand)
-                Spacer(Modifier.width(OshiTheme.sm))
-                Text(
-                    c.description,
-                    style = OshiTheme.typography.bodySmall,
-                    color = Ink.soft,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(c.source, style = OshiTheme.typography.bodySmall, color = Ink.soft)
-            }
+    // __DESKTOP_BOT_COMMANDS_2026_11_24__ the shared glass list: command, description, who answers.
+    CompletionPopup(
+        rows = commands.map { c ->
+            CompletionRow(c.command, c.description, trailing = c.source, leading = CompletionLeading.Command(c.emoji ?: "/"))
+        },
+        selected = selected,
+        onPick = { i -> commands.getOrNull(i)?.let(onPick) },
+        onInsert = onInsert?.let { ins -> { i: Int -> commands.getOrNull(i)?.let(ins) } },
+    )
+}
+
+// ---------------------------------------------------------------------------- MeshCore
+
+/**
+ * __MESHCORE_INTEROP_DESKTOP_2026_11_25__ The standing note of a MeshCore thread: a lock-less shield,
+ * "MeshCore · not OSHI end-to-end encrypted", and in one line what that means here (a public channel:
+ * anyone who knows its name reads it). Drawn under the header so it is never scrolled away.
+ */
+@Composable
+private fun MeshCoreNoteBar(info: com.oshi.desktop.ui.state.MeshCoreThreadInfo) {
+    Row(
+        Modifier.fillMaxWidth().background(OshiTheme.warning.copy(alpha = 0.12f)).padding(horizontal = OshiTheme.lg, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm),
+    ) {
+        GlyphIcon(Glyph.ALERT, OshiTheme.warning, 14.dp)
+        Column(Modifier.weight(1f)) {
+            Text(info.note, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(info.detail, fontSize = 11.sp, color = Ink.soft, lineHeight = 14.sp)
+        }
+    }
+}
+
+/** "128/133" near the limit; "2 messages" (warning ink) once the text will go as numbered parts. */
+@Composable
+private fun MeshCoreCounterRow(info: com.oshi.desktop.ui.state.MeshCoreThreadInfo, draft: String) {
+    val count = info.count(draft)
+    if (!count.visible) return
+    Row(
+        Modifier.fillMaxWidth().padding(start = OshiTheme.lg, end = OshiTheme.lg, top = 4.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WithTooltip(t("pc.meshcore.counterHint")) {
+            Text(
+                if (count.over) t("pc.meshcore.parts", count.parts) else "${count.chars}/${count.limit}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (count.over) OshiTheme.warning else Ink.soft,
+                maxLines = 1,
+            )
         }
     }
 }

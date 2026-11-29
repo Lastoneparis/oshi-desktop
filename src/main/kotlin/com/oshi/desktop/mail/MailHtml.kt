@@ -80,7 +80,9 @@ object MailHtml {
                     val alt = decodeEntities(attr(attrs, "alt").orEmpty()).trim()
                     when {
                         src.startsWith("cid:", true) -> { flush(); blocks += Block.InlineImage(src.substring(4).trim('<', '>', ' '), alt) }
-                        src.startsWith("http://", true) || src.startsWith("https://", true) -> {
+                        // __MAIL_IMAGE_REDIRECT_2026_11_20__ https only: a plaintext fetch tells
+                        // the network what the person is reading, even after "Load images".
+                        src.startsWith("https://", true) -> {
                             // 1×1 trackers are still remote images: they count, they are never fetched.
                             flush(); blocks += Block.RemoteImage(src, alt)
                         }

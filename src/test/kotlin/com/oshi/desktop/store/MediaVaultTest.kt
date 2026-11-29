@@ -191,7 +191,10 @@ class MediaVaultTest {
         vault.sealingStream(f).use { it.write(byteArrayOf(5, 6, 7)) }
         val copy = vault.decryptToScratch(f)
         assertEquals(vault.scratchDir, copy.parentFile)
-        assertTrue(copy.name.endsWith("-1234-note.m4a"))
+        assertTrue(copy.name.endsWith(".m4a"))
+        // __RECENT_FILES_LEAK_2026_11_20__ the sender's name never reaches OS recent-file lists
+        assertFalse(copy.name.contains("note"))
+        assertTrue(copy.name.startsWith("OSHI-"))
         assertArrayEquals(byteArrayOf(5, 6, 7), copy.readBytes())
         assertEquals(1, vault.sweepScratch())
         assertFalse(copy.exists())

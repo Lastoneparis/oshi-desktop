@@ -26,6 +26,8 @@ class SleepInhibitor(
     private val launch: (List<String>) -> Process? = { cmd ->
         runCatching { ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull()
     },
+    private val desktop: String? = System.getenv("XDG_CURRENT_DESKTOP"),
+    private val which: (String) -> String? = { com.oshi.desktop.store.ExecutableLookup.which(it) },
 ) {
     private var process: Process? = null
     private var hooked = false
@@ -51,16 +53,31 @@ class SleepInhibitor(
         runCatching { p.destroy() }
     }
 
+    private fun gnomeSession(): String? {
+        val d = desktop.orEmpty().lowercase()
+        if (!(d.contains("gnome") || d.contains("unity"))) return null
+        return which("gnome-session-inhibit")
+    }
+
     internal fun command(): List<String>? {
         val o = os.lowercase()
         return when {
             o.contains("mac") -> listOf("/usr/bin/caffeinate", "-d", "-i", "-w", pid.toString())
             o.contains("win") -> listOf(
-                "powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command",
+                com.oshi.desktop.store.WindowsTools.POWERSHELL, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command",
                 "Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] " +
                     "public static extern uint SetThreadExecutionState(uint f);'; " +
                     "[W.P]::SetThreadExecutionState(0x80000003) | Out-Null; " +
                     "while (Get-Process -Id $pid -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 15 }",
+            )
+            // __GNOME_IGNORES_LOGIND_IDLE_2026_11_21__ GNOME blanks and LOCKS the screen on its own
+            // idle timer and does not read logind's "idle" lock (only gnome-session inhibitors), so
+            // a video call went dark after the idle delay. gnome-session-inhibit takes GNOME's own
+            // idle + suspend inhibitor (gnome-session then holds logind's) for as long as its child
+            // runs — the same OSHI-bound loop, so a crash cannot keep the session awake.
+            gnomeSession() != null -> listOf(
+                gnomeSession()!!, "--inhibit", "idle:suspend", "--reason", "Call in progress", "--app-id", "OSHI",
+                "sh", "-c", "while kill -0 $pid 2>/dev/null; do sleep 15; done",
             )
             else -> listOf(
                 "systemd-inhibit", "--what=idle:sleep", "--who=OSHI", "--why=Call in progress", "--mode=block",

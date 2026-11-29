@@ -183,6 +183,9 @@ fun OshiTileMap(
     selectedId: String? = null,
     showTiles: Boolean = true,
     onMarker: (MapMarker) -> Unit = {},
+    /** __DESKTOP_1_6_PARITY__ false for a map drawn INSIDE a scrolling list (a location
+     *  bubble): no drag, no wheel zoom, so the wheel keeps scrolling the conversation. */
+    interactive: Boolean = true,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var tick by remember { mutableIntStateOf(0) }
@@ -193,6 +196,7 @@ fun OshiTileMap(
     Box(
         modifier
             .onSizeChanged { size = it }
+            .then(if (!interactive) Modifier else Modifier
             .pointerInput(camera) { detectDragGestures { change, drag -> change.consume(); camera.panBy(drag.x, drag.y) } }
             .pointerInput(camera, markers) {
                 detectTapGestures(onDoubleTap = { p -> camera.zoomBy(1, p.x - size.width / 2f, p.y - size.height / 2f) }) { p ->
@@ -210,7 +214,7 @@ fun OshiTileMap(
                     camera.zoomBy(if (dy < 0) 1 else -1, ch.position.x - size.width / 2f, ch.position.y - size.height / 2f)
                     ch.consume()
                 }
-            },
+            }),
     ) {
         Canvas(Modifier.fillMaxSize()) {
             @Suppress("UNUSED_EXPRESSION") tick

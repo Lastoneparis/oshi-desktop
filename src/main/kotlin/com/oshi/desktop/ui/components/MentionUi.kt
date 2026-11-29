@@ -101,8 +101,13 @@ fun markupAnnotated(
 }
 
 /**
- * A bubble's body. Plain [Text] when nothing is mentioned (the common case costs nothing);
- * otherwise the highlighted tokens, and a click opens a small card naming the member.
+ * A bubble's body. Plain [Text] when nothing is mentioned and no ticker is written (the
+ * common case costs nothing); otherwise the highlighted tokens — a click on a person opens a
+ * small card naming the member, a click on a ticker opens its chart.
+ *
+ * __TICKER_INLINE_2026_11_24__ `@AAPL` is rewritten to a bold `$AAPL` link in the sentence
+ * itself, as both phones do ([com.oshi.desktop.ticker.TickerInline]). A picked person's
+ * `@name` is never offered to the ticker parser.
  */
 @Composable
 fun MentionAwareText(
@@ -119,8 +124,24 @@ fun MentionAwareText(
     val markup = remember(text) { com.oshi.desktop.msg.InlineMarkup.parse(text) }
     val body = markup.text
     val spans = remember(body, mentions) { MentionWire.spans(body, mentions) }
-    if (spans.isEmpty()) {
-        if (markup.spans.isEmpty()) {
+    val inline = remember(body, spans) {
+        com.oshi.desktop.ticker.TickerInline.rewrite(body, spans.map { it.start until it.endExclusive })
+    }
+    // __BOTS_PHASE1_2026_11_24__ a bot link in a message opens the bot's profile sheet.
+    val botLinks = remember(body) { com.oshi.desktop.bot.BotLink.findIn(body) }
+    val openBot = LocalOpenBotLink.current
+    if (spans.isEmpty() && inline.tickers.isEmpty()) {
+        if (botLinks.isNotEmpty()) {
+            val base = markupAnnotated(body, markup.spans)
+            val linked = androidx.compose.ui.text.buildAnnotatedString {
+                append(base)
+                for ((r, link) in botLinks) {
+                    addLink(LinkAnnotation.Clickable("bot:" + link.username) { openBot(link) }, r.first, r.last + 1)
+                    addStyle(SpanStyle(color = tint, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), r.first, r.last + 1)
+                }
+            }
+            Text(linked, style = style, fontStyle = fontStyle, color = color)
+        } else if (markup.spans.isEmpty()) {
             Text(body, style = style, fontStyle = fontStyle, color = color)
         } else {
             Text(markupAnnotated(body, markup.spans), style = style, fontStyle = fontStyle, color = color)
@@ -130,7 +151,8 @@ fun MentionAwareText(
     var shown by remember { mutableStateOf<MentionWire.Span?>(null) }
     Box {
         Text(
-            mentionAnnotated(body, spans, tint, markup.spans) { shown = it },
+            bodyAnnotated(inline, spans, tint, markup.spans, onMention = { shown = it }, onTicker = { com.oshi.desktop.ui.openInBrowser(it.url) },
+                botLinks = botLinks, onBotLink = openBot),
             style = style,
             fontStyle = fontStyle,
             color = color,
@@ -143,6 +165,48 @@ fun MentionAwareText(
                 }
             }
         }
+    }
+}
+
+/**
+ * The body once tickers are rewritten: mentions (tinted pill, clickable), tickers (bold link
+ * colour, clickable) and the formatting runs, every span pushed through the rewrite's offset
+ * map so a `*bold*` after `@NASDAQ:TSLA` still lands on the right characters.
+ */
+fun bodyAnnotated(
+    inline: com.oshi.desktop.ticker.TickerInline.Rewritten,
+    spans: List<MentionWire.Span>,
+    tint: Color,
+    markup: List<com.oshi.desktop.msg.InlineMarkup.Span> = emptyList(),
+    onMention: (MentionWire.Span) -> Unit = {},
+    onTicker: (com.oshi.desktop.ticker.TickerLinks.Match) -> Unit = {},
+    botLinks: List<Pair<IntRange, com.oshi.desktop.bot.BotLink>> = emptyList(),
+    onBotLink: (com.oshi.desktop.bot.BotLink) -> Unit = {},
+): AnnotatedString = buildAnnotatedString {
+    val text = inline.text
+    append(text)
+    for ((r, link) in botLinks) {
+        val a = inline.map(r.first)
+        val b = inline.map(r.last + 1)
+        if (a >= b || b > text.length) continue
+        addLink(LinkAnnotation.Clickable("bot:" + link.username) { onBotLink(link) }, a, b)
+        addStyle(SpanStyle(color = tint, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), a, b)
+    }
+    for (s in spans) {
+        val a = inline.map(s.start)
+        val b = inline.map(s.endExclusive)
+        if (a >= b) continue
+        addLink(LinkAnnotation.Clickable("mention:" + s.publicKey) { onMention(s) }, a, b)
+        addStyle(SpanStyle(color = tint, fontWeight = FontWeight.SemiBold, background = tint.copy(alpha = 0.14f)), a, b)
+    }
+    for (t in inline.tickers) {
+        addLink(LinkAnnotation.Clickable("ticker:" + t.match.symbol) { onTicker(t.match) }, t.start, t.end)
+        addStyle(SpanStyle(color = tint, fontWeight = FontWeight.Bold), t.start, t.end)
+    }
+    for (m in markup) {
+        val a = inline.map(m.location)
+        val b = inline.map((m.location + m.length).coerceAtMost(inline.originalLength))
+        if (a < b) addStyle(styleFor(m.kind), a, b.coerceAtMost(length))
     }
 }
 
@@ -167,43 +231,41 @@ fun mentionCandidates(members: List<MentionWire.Mention>, query: String): List<M
 fun insertMention(draft: String, atIndex: Int, picked: MentionWire.Mention): String =
     draft.substring(0, atIndex) + "@" + picked.name + " "
 
-/** The picker: one row per candidate, above the composer. */
+/**
+ * The picker: one row per candidate (avatar, name, short key), above the composer.
+ * __COMPOSER_COMPLETIONS_2026_11_24__ [selected] is the keyboard's row (Up/Down/Enter/Tab).
+ */
 @Composable
 fun MentionPicker(
     candidates: List<MentionWire.Mention>,
     onPick: (MentionWire.Mention) -> Unit,
     modifier: Modifier = Modifier,
+    selected: Int = 0,
 ) {
     if (candidates.isEmpty()) return
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(OshiTheme.surface)
-            .heightIn(max = 240.dp)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        for (c in candidates) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onPick(c) }
-                    .padding(horizontal = OshiTheme.lg, vertical = OshiTheme.sm),
-            ) {
-                Text("@" + c.name, style = OshiTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Ink.strong)
-                Text(shortKey(c.publicKey), fontSize = 11.sp, color = Ink.soft)
-            }
-        }
-    }
+    CompletionPopup(
+        rows = candidates.map {
+            CompletionRow("@" + it.name, shortKey(it.publicKey), leading = CompletionLeading.Person(it.name, it.publicKey))
+        },
+        selected = selected,
+        onPick = { i -> candidates.getOrNull(i)?.let(onPick) },
+        modifier = modifier,
+    )
 }
 
-/** Composer highlight for the tokens of members picked in this draft. */
+/** Composer highlight for the tokens of members picked in this draft, and for typed tickers. */
 class MentionHighlight(private val picked: List<MentionWire.Mention>, private val tint: Color) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val spans = MentionWire.spans(text.text, picked)
-        if (spans.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        // __TICKER_INLINE_2026_11_24__ a typed `@AAPL` is tinted as it is typed (never rewritten
+        // here: the composer must show exactly the characters that will be sent).
+        val tickers = com.oshi.desktop.ticker.TickerLinks.matches(text.text)
+            .filter { m -> spans.none { s -> m.start < s.endExclusive && s.start < m.end } }
+        if (spans.isEmpty() && tickers.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
         val out = buildAnnotatedString {
             append(text)
             for (s in spans) addStyle(SpanStyle(color = tint, fontWeight = FontWeight.SemiBold), s.start, s.endExclusive)
+            for (m in tickers) addStyle(SpanStyle(color = tint, fontWeight = FontWeight.Bold), m.start, m.end)
         }
         return TransformedText(out, OffsetMapping.Identity)
     }

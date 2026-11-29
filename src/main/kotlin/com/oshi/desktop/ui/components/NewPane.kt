@@ -86,7 +86,8 @@ fun NewPane(
     onPickQrImage: () -> File?,
     modifier: Modifier = Modifier,
 ) {
-    var pasted by remember { mutableStateOf("") }
+    val preset = LocalNewPanePreset.current
+    var pasted by remember { mutableStateOf(preset) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var cameraFrame by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -142,9 +143,17 @@ fun NewPane(
                             Text(t("conv.new.paste_hint"), style = OshiTheme.typography.bodySmall, color = Ink.soft)
                             Spacer(Modifier.height(OshiTheme.lg))
                             PasteField(value = pasted, onValue = { pasted = it }, placeholder = t("new.paste.placeholder"))
+                            // __BOTS_PHASE1_2026_11_24__ `@` + a name searches public bots (to add one to a group or channel).
+                            if (pasted.trimStart().startsWith("@")) {
+                                Spacer(Modifier.height(OshiTheme.md))
+                                BotSearchResults(pasted, onOpen = { BotSheet.show(it) }, preset = LocalBotSearchPreset.current)
+                            } else if (pasted.isEmpty()) {
+                                Spacer(Modifier.height(OshiTheme.xs))
+                                Text(t("pc.botprofile.search_hint"), style = OshiTheme.typography.bodySmall, color = Ink.soft)
+                            }
                             Spacer(Modifier.height(OshiTheme.md))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm)) {
-                                PrimaryButton(t("new.start_conversation"), enabled = pasted.isNotBlank()) {
+                                PrimaryButton(t("new.start_conversation"), enabled = pasted.isNotBlank() && !pasted.trimStart().startsWith("@")) {
                                     onStartConversation(pasted)
                                     pasted = ""
                                 }

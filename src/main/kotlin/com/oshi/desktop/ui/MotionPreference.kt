@@ -76,8 +76,8 @@ object MotionPreference {
             // directly. MinAnimate (only the minimise/maximise animation) stays as the fallback
             // when PowerShell is unavailable.
             os.contains("win") -> windowsClientAreaAnimation(
-                run(4000, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SPI_SCRIPT),
-            )?.let { !it } ?: (run("reg", "query", "HKCU\\Control Panel\\Desktop\\WindowMetrics", "/v", "MinAnimate")
+                run(4000, com.oshi.desktop.store.WindowsTools.POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SPI_SCRIPT),
+            )?.let { !it } ?: (run(com.oshi.desktop.store.WindowsTools.REG, "query", "HKCU\\Control Panel\\Desktop\\WindowMetrics", "/v", "MinAnimate")
                 ?.let { Regex("MinAnimate\\s+REG_SZ\\s+(\\S+)").find(it)?.groupValues?.get(1) == "0" } ?: false)
             else -> run("gsettings", "get", "org.gnome.desktop.interface", "enable-animations")?.trim() == "false"
         }

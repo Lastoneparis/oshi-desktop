@@ -38,7 +38,13 @@ import org.json.JSONObject
  * quietly skipped: the honest statement is that this client's home directory is as sensitive
  * as its most sensitive file, and that is a bigger change than one store.
  */
-class OfflineOnlyStore(private val file: File) {
+class OfflineOnlyStore(
+    private val file: File,
+    /** __SOCIAL_GRAPH_LEAK_AT_REST_2026_11_20__ seals the file; null = plaintext (tests). */
+    private val atRestKey: ByteArray? = null,
+) {
+    private var writable = true
+    private var migrateOnLoad = false
 
     data class State(
         val on: Boolean,
@@ -114,7 +120,14 @@ class OfflineOnlyStore(private val file: File) {
      *   repaint. A request we already hold is answered again anyway by the caller — an ack
      *   that crossed with a redelivery is cheap, and a peer waiting for one is not.
      */
-    fun applyIncoming(req: OfflineOnlyPayload.Request, conversationId: String): Boolean {
+    fun applyIncoming(
+        req0: OfflineOnlyPayload.Request,
+        conversationId: String,
+        nowUnix: Double = System.currentTimeMillis() / 1000.0,
+    ): Boolean {
+        // __OFFLINE_ONLY_FUTURE_STAMP_2026_11_20__ the stamp is the PEER's: one dated in 2099
+        // won every later comparison, so neither side could ever change the setting again.
+        val req = if (req0.atUnix > nowUnix + MAX_FUTURE_SKEW_SECONDS) req0.copy(atUnix = nowUnix + MAX_FUTURE_SKEW_SECONDS) else req0
         synchronized(lock) {
             ensureLoaded()
             val key = canonical(conversationId)
@@ -132,8 +145,16 @@ class OfflineOnlyStore(private val file: File) {
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        val text = runCatching { if (file.isFile) file.readText(Charsets.UTF_8) else null }.getOrNull()
-            ?: return
+        loadFromDisk()
+        // __SOCIAL_GRAPH_LEAK_AT_REST_2026_11_20__ a legacy plaintext file is resealed at once.
+        if (migrateOnLoad) { migrateOnLoad = false; persist() }
+    }
+
+    private fun loadFromDisk() {
+        val disk = SealedSmallJson.load(file, atRestKey, LocalDataKeys.OFFLINE_ONLY)
+        writable = disk.writable
+        migrateOnLoad = disk.needsMigration
+        val text = disk.json ?: return
         val root = runCatching { JSONObject(text) }.getOrNull() ?: return
         for (id in root.keys()) {
             val o = runCatching { root.getJSONObject(id) }.getOrNull() ?: continue
@@ -155,12 +176,9 @@ class OfflineOnlyStore(private val file: File) {
                 .put("by", JSONArray().also { a -> s.confirmedBy.sorted().forEach { a.put(it) } }))
         }
         val payload = root.toString()
-        runCatching {
-            file.parentFile?.mkdirs()
-            // __ATOMIC_ON_WINDOWS_2026_11_19__ File.renameTo refuses to replace an existing file on
-            // Windows, so every save here fell back to a plain rewrite (torn by a crash or power cut).
-            com.oshi.desktop.store.AtomicFile.write(file, payload.toByteArray(Charsets.UTF_8))
-        }
+        if (!writable) return
+        // __ATOMIC_ON_WINDOWS_2026_11_19__ atomic replace (AtomicFile / SealedJsonFile), never renameTo.
+        runCatching { SealedSmallJson.save(file, atRestKey, LocalDataKeys.OFFLINE_ONLY, payload) }
     }
 
     companion object {
@@ -171,6 +189,9 @@ class OfflineOnlyStore(private val file: File) {
          * an exact comparison would reject an ack that is answering the right request.
          */
         const val ACK_TOLERANCE_SECONDS = 1.0
+
+        /** __OFFLINE_ONLY_FUTURE_STAMP_2026_11_20__ clock skew tolerated on an incoming stamp. */
+        const val MAX_FUTURE_SKEW_SECONDS = 300.0
 
         /**
          * Fold the two base64 spellings of a public key so one conversation cannot end up

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.oshi.desktop.ui.strictText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -295,7 +296,11 @@ fun ConversationListPane(
 
         Hairline()
         SidebarNav(t("settings.account"), Glyph.LOCK, state.pane == Pane.ACCOUNT) { onShow(Pane.ACCOUNT) }
-        SidebarNav(t("conv.nav.limits"), Glyph.ALERT, state.pane == Pane.LIMITS) { onShow(Pane.LIMITS) }
+        // __DESKTOP_1_6_PARITY__ "Not available on desktop" is gone from the sidebar. It opened
+        // the developer ledger (PARITY.md rows, several of them stale: leaving a group, edits,
+        // deletes, typing all work in this window). What a computer genuinely cannot do is
+        // said, translated and with the reason, in Settings → Not on a computer; the ledger
+        // stays reachable from Settings → About.
         Spacer(Modifier.height(OshiTheme.sm))
     }
 }
@@ -601,13 +606,24 @@ private fun ConversationListRow(
                 KindBadge(row.kind)
             }
             Spacer(Modifier.height(OshiTheme.xxs))
-            Text(
-                row.preview.ifBlank { t("messages.empty") },
-                style = OshiTheme.typography.bodyMedium,
-                color = Ink.soft,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // __DESKTOP_1_6_PARITY__ a voice note is a microphone, "Voice message" and its
+            // length — never "[audio] note vocale été.m4a" (ListPreview).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                previewGlyph(row.previewKind)?.let { g ->
+                    GlyphIcon(g, if (row.unread > 0) OshiTheme.brand else Ink.soft, 14.dp)
+                    Spacer(Modifier.width(OshiTheme.xxs + 1.dp))
+                }
+                Text(
+                    row.preview.ifBlank { t("messages.empty") },
+                    style = OshiTheme.typography.bodyMedium,
+                    color = Ink.soft,
+                    fontStyle = if (row.previewKind == com.oshi.desktop.ui.state.ListPreview.Kind.DELETED) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // __STRICT_MODE_2026_11_22__ the last message stays out of the accessibility tree.
+                    modifier = Modifier.then(Modifier.strictText(t("desktop.strict.a11y.message"))),
+                )
+            }
         }
 
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(OshiTheme.xs)) {
@@ -664,6 +680,8 @@ fun KindBadge(kind: ConversationKind) {
         // the other 33 locales until somebody translates them into the iOS tree.
         ConversationKind.BOT -> t("conv.badge.bot") to OshiTheme.danger
         ConversationKind.LORA -> t("conv.badge.lora") to OshiTheme.warning
+        // __MESHCORE_INTEROP_DESKTOP_2026_11_25__ not OSHI end-to-end encrypted, said on the row too.
+        ConversationKind.MESHCORE -> t("pc.meshcore.badge") to OshiTheme.warning
     }
     Text(
         text,
@@ -752,26 +770,77 @@ internal fun MergedFilterChips(
     counts: ChatListMerge.Counts,
     onSelect: (ChatListMerge.Filter) -> Unit,
 ) {
-    // __FILTER_CHIPS_WRAP_2027__ A FlowRow, not a horizontally scrolled Row: in French
-    // ("Personnes") and Arabic the four chips are wider than the list column, and the scrolled
-    // row simply cut the last one at the pane edge ("Pers…") with no hint that it scrolled. A
-    // chip that does not fit now goes to a second line, whole.
-    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = OshiTheme.lg),
-        horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm),
-        verticalArrangement = Arrangement.spacedBy(OshiTheme.xs),
-    ) {
-        for (f in ChatListMerge.Filter.entries) {
-            val (label, count) = when (f) {
-                ChatListMerge.Filter.ALL -> t("chats.merged.filter_all") to 0
-                ChatListMerge.Filter.UNREAD -> t("chats.merged.filter_unread") to counts.unread
-                ChatListMerge.Filter.GROUPS -> t("chats.merged.filter_groups") to counts.groups
-                ChatListMerge.Filter.PEOPLE -> t("chats.merged.filter_people") to counts.people
-            }
-            ListChip(label, count, f == selected) { onSelect(f) }
+    // __FILTER_CHIPS_WRAP_2027__ A chip that does not fit is never CUT (the scrolled row cut
+    // "Pers…" at the pane edge). __DESKTOP_1_6_PARITY__ But wrapping was the common case, not
+    // the exception: in English at the default list width the four chips took two lines
+    // ("People" alone on the second). So the row now tightens before it wraps — measured,
+    // not guessed: the labels and badges are laid out at each density in turn and the first
+    // that fits on ONE line wins. Only when even the tightest does not fit (long translations
+    // in a narrow window) does it fall back to the FlowRow.
+    val entries = ChatListMerge.Filter.entries.map { f ->
+        f to when (f) {
+            ChatListMerge.Filter.ALL -> t("chats.merged.filter_all") to 0
+            ChatListMerge.Filter.UNREAD -> t("chats.merged.filter_unread") to counts.unread
+            ChatListMerge.Filter.GROUPS -> t("chats.merged.filter_groups") to counts.groups
+            ChatListMerge.Filter.PEOPLE -> t("chats.merged.filter_people") to counts.people
         }
     }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // Measure with the style the chip really draws with (the app font, its letter spacing),
+    // not a bare TextStyle: the default font is narrower, so the row "fit" and then wrapped
+    // ("Personnes" alone on a 2nd line in French at 1280 px). The selected chip is SemiBold,
+    // the others Medium — measure all at SemiBold, the wider of the two.
+    val baseStyle = androidx.compose.material3.LocalTextStyle.current
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = OshiTheme.lg)) {
+        val avail = maxWidth
+        val level = remember(entries, avail, density, baseStyle) {
+            ChipDensity.entries.firstOrNull { d ->
+                val total = entries.sumOf { (_, lc) ->
+                    val (label, count) = lc
+                    val textW = with(density) {
+                        measurer.measure(label, baseStyle.merge(androidx.compose.ui.text.TextStyle(fontSize = d.font, fontWeight = FontWeight.SemiBold))).size.width.toDp()
+                    }
+                    val badgeW = if (count > 0) with(density) {
+                        d.badgeGap + measurer.measure(if (count > 99) "99+" else "$count", baseStyle.merge(androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold))).size.width.toDp() + d.badgePad * 2
+                    } else 0.dp
+                    (textW + badgeW + d.padding * 2).value.toDouble()
+                } + d.gap.value * (entries.size - 1)
+                // +1 dp per chip: rounding of each measured width up to whole pixels.
+                total + entries.size <= avail.value
+            }
+        }
+        if (level != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(level.gap), verticalAlignment = Alignment.CenterVertically) {
+                for ((f, lc) in entries) ListChip(lc.first, lc.second, f == selected, chipDensity = level) { onSelect(f) }
+            }
+        } else {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(OshiTheme.xs),
+                verticalArrangement = Arrangement.spacedBy(OshiTheme.xs),
+            ) {
+                for ((f, lc) in entries) ListChip(lc.first, lc.second, f == selected, chipDensity = ChipDensity.MINI) { onSelect(f) }
+            }
+        }
+    }
+}
+
+/** How much air a filter chip gets: the roomiest that keeps the row on one line. */
+internal enum class ChipDensity(
+    val padding: androidx.compose.ui.unit.Dp,
+    val gap: androidx.compose.ui.unit.Dp,
+    val font: androidx.compose.ui.unit.TextUnit,
+    /** Horizontal padding of the count badge, and the space before it. */
+    val badgePad: androidx.compose.ui.unit.Dp = 6.dp,
+    val badgeGap: androidx.compose.ui.unit.Dp = 6.dp,
+) {
+    ROOMY(14.dp, 8.dp, 13.sp),
+    COMPACT(10.dp, 6.dp, 13.sp),
+    TIGHT(8.dp, 4.dp, 12.sp),
+    // French "Personnes", German "Ungelesen"… at the default column width.
+    MINI(6.dp, 4.dp, 12.sp, badgePad = 4.dp, badgeGap = 4.dp),
 }
 
 /** The Groups sub-filter: All · Admin Only · Collaborative · Public (the phones' Groups tab chips). */
@@ -796,7 +865,7 @@ internal fun GroupSubChips(selected: ChatListMerge.GroupSub, onSelect: (ChatList
 }
 
 @Composable
-private fun ListChip(label: String, count: Int, selected: Boolean, small: Boolean = false, onClick: () -> Unit) {
+private fun ListChip(label: String, count: Int, selected: Boolean, small: Boolean = false, chipDensity: ChipDensity = ChipDensity.ROOMY, onClick: () -> Unit) {
     val (source, hovered) = rememberRowInteraction()
     val glassy = OshiTheme.glass != null
     // Dark/OLED lift `brand` to #A98BFF so it reads as INK; as a FILL it then needs dark text
@@ -814,22 +883,22 @@ private fun ListChip(label: String, count: Int, selected: Boolean, small: Boolea
             .focusRing(OshiTheme.pill)
             .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab, interactionSource = source, indication = null, onClick = onClick)
             .semantics { contentDescription = if (count > 0) "$label, $count" else label }
-            .padding(horizontal = if (small) OshiTheme.md else 14.dp, vertical = if (small) 4.dp else 6.dp),
+            .padding(horizontal = if (small) OshiTheme.md else chipDensity.padding, vertical = if (small) 4.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             label,
-            fontSize = if (small) 12.sp else 13.sp,
+            fontSize = if (small) 12.sp else chipDensity.font,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) onBrand else Ink.strong,
             maxLines = 1,
         )
         if (count > 0) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(chipDensity.badgeGap))
             Box(
                 Modifier.clip(OshiTheme.pill)
                     .background(if (selected) onBrand.copy(alpha = 0.18f) else OshiTheme.brand)
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                    .padding(horizontal = chipDensity.badgePad, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(if (count > 99) "99+" else "$count", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (selected) onBrand else onBrandBadge())
@@ -919,3 +988,17 @@ private fun onBrandBadge(): Color = if (OshiTheme.palette.isDark) Color(0xFF1408
 data class ConversationListPreview(val rowMenuId: String? = null, val creatingGroup: Boolean = false)
 
 val LocalConversationListPreview = androidx.compose.runtime.staticCompositionLocalOf { ConversationListPreview() }
+
+/** __DESKTOP_1_6_PARITY__ The glyph a list row draws before a non-text preview. */
+internal fun previewGlyph(kind: com.oshi.desktop.ui.state.ListPreview.Kind): Glyph? = when (kind) {
+    com.oshi.desktop.ui.state.ListPreview.Kind.VOICE -> Glyph.MIC
+    com.oshi.desktop.ui.state.ListPreview.Kind.PHOTO, com.oshi.desktop.ui.state.ListPreview.Kind.GIF -> Glyph.IMAGE
+    com.oshi.desktop.ui.state.ListPreview.Kind.VIDEO, com.oshi.desktop.ui.state.ListPreview.Kind.VIDEO_NOTE -> Glyph.VIDEO
+    com.oshi.desktop.ui.state.ListPreview.Kind.FILE -> Glyph.FILE
+    com.oshi.desktop.ui.state.ListPreview.Kind.CONTACT -> Glyph.PERSON
+    com.oshi.desktop.ui.state.ListPreview.Kind.LOCATION -> Glyph.MAP_PIN
+    com.oshi.desktop.ui.state.ListPreview.Kind.POLL -> Glyph.POLL
+    com.oshi.desktop.ui.state.ListPreview.Kind.ALIVE -> Glyph.HEART
+    com.oshi.desktop.ui.state.ListPreview.Kind.DELETED -> Glyph.BLOCK
+    com.oshi.desktop.ui.state.ListPreview.Kind.TEXT -> null
+}

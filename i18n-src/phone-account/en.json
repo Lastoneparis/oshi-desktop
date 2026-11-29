@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Use your phone's account",
+  "desktop.switch.body": "Already use OSHI on your phone? Use that same account here: same address, same contacts. This computer's current account is not deleted, it is kept in a backup folder.",
+  "desktop.switch.action": "Switch to my phone's account",
+  "desktop.switch.confirm": "OSHI will close. Open it again, then paste the recovery key from your phone (Settings → Backup Keys → Reveal Key) or choose a screenshot of its QR code. Close that screen to keep this account.",
+  "desktop.switch.confirm.action": "Close OSHI and switch"
+}

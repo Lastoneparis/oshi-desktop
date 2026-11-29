@@ -65,15 +65,27 @@ import com.oshi.desktop.ui.OshiTheme
  * (`OshiTheme.textSecondary` is still correct as a token — it is what the phone resolves —
  * and nothing here changes it.)
  */
+/**
+ * __GLASS_HOVER_ALPHA_2026_11_21__ [this] at no more than [alpha] — never MORE opaque than the
+ * token already is. `copy(alpha = x)` SETS the alpha, and the glass palettes' `surface` and every
+ * palette's `separator` are already translucent (Light glass `surface` = 7 % indigo, OLED = 8 %
+ * white): `surface.copy(alpha = 0.6f)` made a settings row's hover a 60 % slate slab in Light
+ * glass and a 60 % white slab in Extra dark (seen in the running app, 21/11). On an opaque token
+ * (flat Light/Dark `surface`) this is exactly `copy(alpha = x)`.
+ */
+fun Color.atMostAlpha(alpha: Float): Color = if (this.alpha <= alpha) this else copy(alpha = alpha)
+
 object Ink {
     // Getters, not stored values (__OLED_BLACK_2026_11_16__): the palette changes at runtime,
     // and a `val` captured at class-init would keep painting black text on a black window.
     val strong: Color get() = OshiTheme.textPrimary
     val soft: Color get() = OshiTheme.textPrimary.copy(alpha = 0.60f)
 
-    /** On the brand-filled outgoing bubble. White on `#5616EC` measures 7.74:1. */
-    val onBrandStrong: Color = OshiTheme.bubbleOutgoingText
-    val onBrandSoft: Color = OshiTheme.bubbleOutgoingText.copy(alpha = 0.78f)
+    /** On a brand-FILLED surface (buttons, badges). White on `#5616EC` measures 7.74:1. */
+    // __BUBBLE_MEDIA_2026_11_21__ No longer read from the outgoing bubble's text colour, which
+    // is near-black in Light now; brand fills keep white.
+    val onBrandStrong: Color = Color.White
+    val onBrandSoft: Color = Color.White.copy(alpha = 0.78f)
 }
 
 /**
@@ -89,7 +101,9 @@ object Metrics {
     val hairline = 1.dp
 
     /** `MessagesListView` caps its content at 700pt; a desktop sidebar wants a fixed column. */
-    val sidebar = 344.dp
+    // __DESKTOP_1_6_PARITY__ 344 → 360: the four filter chips fit on one line in English
+    // and French (measured, ConversationListPane.MergedFilterChips) and previews show more.
+    val sidebar = 360.dp
 
     /** `ConversationRow`: 44×44. */
     val avatarList = 44.dp
@@ -113,6 +127,15 @@ object Metrics {
 
     /** Send is a 44pt circle on the phone; 40 reads right against a desktop text field. */
     val sendButton = 40.dp
+
+    /**
+     * __COMPOSER_PILL_2026_11_23__ The chat composer pill and the round mic/send beside it.
+     * 56dp on Android; 44 sits right next to a 36dp glyph button and the desktop's type size.
+     */
+    val composerPill = 44.dp
+
+    /** Inset of the pill's content: (44 − 36) / 2, so a 36dp glyph button sits centred on one line. */
+    val composerPillInset = 4.dp
 
     /** The visible keyboard-focus ring. Two points is what stays visible on a hairline row. */
     val focusRing = 2.dp
@@ -265,6 +288,8 @@ enum class Glyph {
     PEOPLE, PERSON, IMAGE, POLL, CAMERA, MIC, QR, MASK, COMPOSE,
     // __THREAD_CHROME_2027__ the conversation header's overflow menu and the message hover toolbar.
     MORE, REPLY, FORWARD, PIN, SMILE, TRASH, INFO, BELL, BELL_SLASH, BLOCK, FLAG, LEAVE, PENCIL, LINK, TEXT_LINES,
+    // __DESKTOP_1_6_PARITY__ a place (location ping), the safety check-in, a video file.
+    MAP_PIN, HEART, VIDEO,
 }
 
 @Composable
@@ -511,6 +536,31 @@ fun GlyphIcon(
             Glyph.COPY -> {
                 drawRoundRect(tint, topLeft = p(0.16f, 0.16f), size = Size(s * 0.46f, s * 0.46f), cornerRadius = CornerRadius(s * 0.08f), style = stroke)
                 drawRoundRect(tint, topLeft = p(0.38f, 0.38f), size = Size(s * 0.46f, s * 0.46f), cornerRadius = CornerRadius(s * 0.08f), style = stroke)
+            }
+            Glyph.MAP_PIN -> {
+                drawPath(Path().apply {
+                    moveTo(0.5f * s, 0.90f * s)
+                    cubicTo(0.30f * s, 0.66f * s, 0.20f * s, 0.52f * s, 0.20f * s, 0.40f * s)
+                    cubicTo(0.20f * s, 0.22f * s, 0.34f * s, 0.10f * s, 0.5f * s, 0.10f * s)
+                    cubicTo(0.66f * s, 0.10f * s, 0.80f * s, 0.22f * s, 0.80f * s, 0.40f * s)
+                    cubicTo(0.80f * s, 0.52f * s, 0.70f * s, 0.66f * s, 0.5f * s, 0.90f * s); close()
+                }, tint, style = stroke)
+                drawCircle(tint, radius = s * 0.10f, center = p(0.5f, 0.40f), style = stroke)
+            }
+            Glyph.HEART -> {
+                drawPath(Path().apply {
+                    moveTo(0.5f * s, 0.84f * s)
+                    cubicTo(0.20f * s, 0.62f * s, 0.12f * s, 0.46f * s, 0.12f * s, 0.34f * s)
+                    cubicTo(0.12f * s, 0.20f * s, 0.24f * s, 0.14f * s, 0.33f * s, 0.14f * s)
+                    cubicTo(0.42f * s, 0.14f * s, 0.48f * s, 0.20f * s, 0.5f * s, 0.26f * s)
+                    cubicTo(0.52f * s, 0.20f * s, 0.58f * s, 0.14f * s, 0.67f * s, 0.14f * s)
+                    cubicTo(0.76f * s, 0.14f * s, 0.88f * s, 0.20f * s, 0.88f * s, 0.34f * s)
+                    cubicTo(0.88f * s, 0.46f * s, 0.80f * s, 0.62f * s, 0.5f * s, 0.84f * s); close()
+                }, tint, style = stroke)
+            }
+            Glyph.VIDEO -> {
+                drawRoundRect(tint, topLeft = p(0.10f, 0.28f), size = Size(s * 0.56f, s * 0.44f), cornerRadius = CornerRadius(s * 0.08f), style = stroke)
+                drawPath(Path().apply { moveTo(0.66f * s, 0.44f * s); lineTo(0.90f * s, 0.30f * s); lineTo(0.90f * s, 0.70f * s); lineTo(0.66f * s, 0.56f * s) }, tint, style = stroke)
             }
         }
     }

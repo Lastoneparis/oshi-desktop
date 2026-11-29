@@ -1,0 +1,7 @@
+{
+  "desktop.switch.title": "Fes servir el compte del teu telèfon",
+  "desktop.switch.body": "Ja fas servir OSHI al telèfon? Fes servir el mateix compte aquí: mateixa adreça, mateixos contactes. El compte actual d'aquest ordinador no s'elimina, es guarda en una carpeta de còpia de seguretat.",
+  "desktop.switch.action": "Canvia al compte del meu telèfon",
+  "desktop.switch.confirm": "OSHI es tancarà. Torna'l a obrir i enganxa la clau de recuperació del telèfon (Configuració → Còpia de seguretat de les claus → Mostra la clau) o tria una captura de pantalla del seu codi QR. Tanca aquesta pantalla per conservar aquest compte.",
+  "desktop.switch.confirm.action": "Tanca OSHI i canvia"
+}

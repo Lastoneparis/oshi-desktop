@@ -50,16 +50,26 @@ class MailModel(
      * one; see [com.oshi.desktop.mail.WebSessionWatch] for the attack it answers.
      */
     private val webSessionBaseline: com.oshi.desktop.mail.WebSessionWatch.Baseline? = null,
+    /**
+     * __MAIL_OFFLINE_DESKTOP_2026_11_25__ The last account the server confirmed. Seeds the
+     * state at construction so an offline launch shows the mailbox, not the claim form.
+     * Null = no memory (older tests).
+     */
+    private val accountCache: com.oshi.desktop.mail.MailAccountCache? = null,
 ) {
     constructor(client: OshiClient) : this(
         MailClient(client.identity, client.vault, client.serverUrl),
         baseline = com.oshi.desktop.mail.WebSessionWatch.Baseline(
             java.io.File(client.mediaDir.parentFile, com.oshi.desktop.mail.WebSessionWatch.FILE_NAME),
         ),
+        accountCache = client.mailAccountCache,
     )
 
-    private constructor(mail: MailClient, baseline: com.oshi.desktop.mail.WebSessionWatch.Baseline) :
-        this(mail, defaultWorker(), baseline)
+    private constructor(
+        mail: MailClient,
+        baseline: com.oshi.desktop.mail.WebSessionWatch.Baseline,
+        accountCache: com.oshi.desktop.mail.MailAccountCache,
+    ) : this(mail, defaultWorker(), baseline, accountCache)
 
     data class OpenMail(
         val id: String,
@@ -88,6 +98,19 @@ class MailModel(
     data class MailUiState(
         val loading: Boolean = true,
         val hasMailbox: Boolean = false,
+        /**
+         * __MAIL_UNREAD_REFRESH_2026_11_22__ The server SAID this identity has no mailbox
+         * (404). Distinct from `!hasMailbox`, which is also what a launch with no network
+         * looks like — and that case must keep polling, or the unread count stays 0 until
+         * the user opens Mail (the iOS report of 22/11, same shape here).
+         */
+        val mailboxAbsent: Boolean = false,
+        /**
+         * __MAIL_OFFLINE_DESKTOP_2026_11_25__ The last account refresh failed for a reason
+         * other than a 404 (offline, timeout, 5xx). With no remembered mailbox the pane shows
+         * "can't reach mail" + Retry — never the claim form, which is for [mailboxAbsent] only.
+         */
+        val unreachable: Boolean = false,
         val account: MailClient.Account? = null,
         val messages: List<MailClient.MailSummary> = emptyList(),
         val folder: String = FOLDER_INBOX,
@@ -170,6 +193,15 @@ class MailModel(
         const val FOLDER_TRASH = "trash"
         val FOLDERS = listOf(FOLDER_INBOX, FOLDER_ARCHIVE, FOLDER_DRAFT, FOLDER_SENT, FOLDER_TRASH)
 
+        /**
+         * __MAIL_UNREAD_REFRESH_2026_11_22__ Whether the shell's background poll should run.
+         * It used to run only once `hasMailbox` was proven, so a launch whose first refresh
+         * failed (offline at login, VPN not up yet) never polled again and the menu's unread
+         * count stayed blank for the life of the process. Only a definite "no mailbox"
+         * (404) stops it — and that case is only changed by claiming here, which refreshes.
+         */
+        fun shouldPoll(state: MailUiState): Boolean = !state.loading && !state.mailboxAbsent
+
         private fun defaultWorker(): Executor = Executors.newSingleThreadExecutor { r ->
             Thread(r, "oshi-mail-worker").apply { isDaemon = true }
         }
@@ -178,7 +210,9 @@ class MailModel(
     // ------------------------------------------------------------------ mutable core
 
     private val lock = Any()
-    private var current = MailUiState()
+    private var current = accountCache?.load()
+        ?.let { MailUiState(hasMailbox = true, account = it) }
+        ?: MailUiState()
 
     /**
      * The app shell observes startup refreshes while [MailPane] observes the visible
@@ -217,14 +251,34 @@ class MailModel(
                     // On the first refresh, account and inbox are one coherent mailbox
                     // snapshot. Publishing an empty list between them made the UI say
                     // "No messages" before it had asked the server for messages at all.
-                    mutate { copy(hasMailbox = true, account = acc, error = null) }
+                    accountCache?.save(acc)
+                    mutate { copy(hasMailbox = true, mailboxAbsent = false, unreachable = false, account = acc, error = null) }
                     loadInbox()
                 },
                 onFailure = { e ->
-                    // A 404 here is "no mailbox claimed yet", not a fault — everything else
-                    // is a real error and gets shown on the claim screen so it is not silent.
+                    // A 404 here is "no mailbox claimed yet", not a fault — the ONLY answer
+                    // that forgets the remembered mailbox. Anything else (no network,
+                    // timeout, 5xx) keeps what we knew: a remembered mailbox stays on screen
+                    // with an "could not refresh" banner, and with nothing remembered the
+                    // pane says "can't reach mail" instead of offering to claim an address
+                    // (__MAIL_OFFLINE_DESKTOP_2026_11_25__).
                     val notFound = (e as? MailClient.MailException)?.status == 404
-                    mutate { copy(loading = false, hasMailbox = if (notFound) false else hasMailbox, error = if (notFound) null else e.message) }
+                    if (notFound) {
+                        accountCache?.clear()
+                        mutate {
+                            copy(
+                                loading = false, hasMailbox = false, mailboxAbsent = true, unreachable = false,
+                                account = null, messages = emptyList(), error = null,
+                            )
+                        }
+                    } else {
+                        mutate {
+                            copy(
+                                loading = false, mailboxAbsent = false, unreachable = true,
+                                error = t("pc.mail.offline.refreshFailed"),
+                            )
+                        }
+                    }
                 },
             )
         }
@@ -459,7 +513,7 @@ class MailModel(
     }
 
     fun saveAttachment(attachment: MailMime.Attachment, target: File, onDone: (String?) -> Unit) {
-        worker.execute { onDone(runCatching { target.writeBytes(attachment.bytes) }.exceptionOrNull()?.let { it.message ?: t("pc.mail.err.saveAttachment") }) }
+        worker.execute { onDone(runCatching { target.writeBytes(attachment.bytes); com.oshi.desktop.store.DownloadMark.mark(target) }.exceptionOrNull()?.let { it.message ?: t("pc.mail.err.saveAttachment") }) }
     }
 
     /**
@@ -673,7 +727,7 @@ class MailModel(
         worker.execute {
             mail.downloadFromDrive(id).fold(
                 onSuccess = { bytes ->
-                    runCatching { target.writeBytes(bytes) }
+                    runCatching { target.writeBytes(bytes); com.oshi.desktop.store.DownloadMark.mark(target) }
                         .fold(
                             onSuccess = { mutate { copy(busy = null) }; onDone(null) },
                             onFailure = { e -> mutate { copy(busy = null) }; onDone(e.message) },
