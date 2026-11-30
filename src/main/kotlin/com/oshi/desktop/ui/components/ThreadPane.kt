@@ -199,6 +199,11 @@ fun ThreadPane(
     groupSettingsActions: GroupSettingsActions? = null,
     /** __GROUP_COMMENTS_2026_11_21__ GROUP_INFO_SETTINGS_SPEC §2.12.6; null = no comment bars. */
     commentActions: CommentActions? = null,
+    /**
+     * __CHAT_QR_SCAN_2026_11_30__ send scanned QR texts as ordinary messages (auto-send), then
+     * report (sent, failed). Non-null also offers the "Scan QR code" tile; 1:1 and groups only.
+     */
+    onSendScanned: ((texts: List<String>, onDone: (Int, Int) -> Unit) -> Unit)? = null,
 ) {
     var pickerOpen by remember(thread.conversationId) { mutableStateOf(false) }
     var reportOpen by remember(thread.conversationId) { mutableStateOf(false) }
@@ -421,7 +426,11 @@ fun ThreadPane(
                     // __VIEW_ONCE_DESKTOP_2027__ 1:1 only: iOS sends group media with isViewOnce false.
                     onAttachViewOnce = onAttachViewOnce?.takeIf { thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT },
                     voiceViewOnceAllowed = thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT,
-                    textOnly = thread.kind == com.oshi.desktop.ui.state.ConversationKind.MESHCORE)
+                    textOnly = thread.kind == com.oshi.desktop.ui.state.ConversationKind.MESHCORE,
+                    // __CHAT_QR_SCAN_2026_11_30__ a QR read is text: offered in 1:1 and group chats.
+                    onSendScanned = onSendScanned?.takeIf {
+                        thread.kind == com.oshi.desktop.ui.state.ConversationKind.DIRECT || thread.kind == com.oshi.desktop.ui.state.ConversationKind.GROUP
+                    })
               }
               },
             ) { insets ->
@@ -904,6 +913,8 @@ private fun Composer(
     onAttachFile: ((java.io.File, Boolean, Boolean) -> Unit)? = null,
     /** __MESHCORE_INTEROP_DESKTOP_2026_11_25__ a radio that carries text only: no "+", no microphone. */
     textOnly: Boolean = false,
+    /** __CHAT_QR_SCAN_2026_11_30__ see ThreadPane; null hides the QR scanner. */
+    onSendScanned: ((List<String>, (Int, Int) -> Unit) -> Unit)? = null,
 ) {
     if (!composer.enabled && !busy) {
         DisabledComposer(composer)
@@ -981,6 +992,35 @@ private fun Composer(
     var panelOpen by remember(conversationId) { mutableStateOf(preview.panelOpen) } // __ATTACH_PANEL_2027__
     var pollOpen by remember(conversationId) { mutableStateOf(preview.pollOpen) }  // __DESKTOP_POLL_COMPOSER_2026_10_29__
     var locationOpen by remember(conversationId) { mutableStateOf(false) }  // __DESKTOP_1_6_PARITY__
+    // __CHAT_QR_SCAN_2026_11_30__ the scanner panel, and the last code auto-send put on the wire
+    // in THIS conversation (ChatQrScan: never the same payload twice in a row).
+    var qrOpen by remember(conversationId) { mutableStateOf(preview.qrScanOpen) }
+    var qrLastSent by remember(conversationId) { mutableStateOf<String?>(null) }
+    // The lock closes it like the camera panel: the scanner may hold the camera.
+    LaunchedEffect(hiddenByLock) { if (hiddenByLock) qrOpen = false }
+    val draftNow by androidx.compose.runtime.rememberUpdatedState(draft)
+    val onScannedCodes: (List<String>, (String) -> Unit) -> Boolean = { payloads, report ->
+        val auto = com.oshi.desktop.ui.DisplaySettings.qrAutoSend && onSendScanned != null
+        val plan = com.oshi.desktop.msg.ChatQrScan.plan(payloads, auto, qrLastSent)
+        qrLastSent = plan.lastSent
+        if (plan.toBox.isNotEmpty()) onDraft(com.oshi.desktop.msg.ChatQrScan.appendToDraft(draftNow, plan.toBox))
+        when {
+            plan.send.isNotEmpty() -> {
+                onSendScanned?.invoke(plan.send) { sent, failed ->
+                    val line = buildList {
+                        if (sent == 1) add(t("desktop.chatqr.sent")) else if (sent > 1) add(t("desktop.chatqr.sent_count", sent))
+                        if (failed > 0) add(t("desktop.chatqr.not_sent_count", failed))
+                        if (plan.toBox.isNotEmpty()) add(boxLine(plan.toBox.size))
+                    }.joinToString(" · ")
+                    java.awt.EventQueue.invokeLater { report(line) }
+                }
+            }
+            plan.toBox.isNotEmpty() -> report(boxLine(plan.toBox.size))
+            plan.repeats > 0 -> report(t("desktop.chatqr.already_sent"))
+        }
+        // Auto-send keeps the scanner open for the next code; otherwise it closes on the box.
+        auto && plan.toBox.isEmpty()
+    }
     // __MENTIONS_2026_09_23__ the typed `@query` (cursor = end of draft) and the members picked.
     var picked by remember(conversationId) { mutableStateOf(listOf<com.oshi.desktop.group.MentionWire.Mention>()) }
     LaunchedEffect(draft.isEmpty()) { if (draft.isEmpty()) picked = emptyList() }
@@ -1018,6 +1058,15 @@ private fun Composer(
                 title = locationTitle.ifBlank { t("location.ping.title") },
                 onSend = { la, lo, label -> locationOpen = false; onSendLocation(la, lo, label) },
                 onDismiss = { locationOpen = false },
+            )
+        }
+        if (qrOpen && onSendScanned != null && !hiddenByLock) {
+            ChatQrScanPanel(
+                autoSend = com.oshi.desktop.ui.DisplaySettings.qrAutoSend,
+                onAutoSend = { com.oshi.desktop.ui.DisplaySettings.changeQrAutoSend(it) },
+                onPickImage = onPickImage,
+                onCodes = onScannedCodes,
+                onClose = { qrOpen = false },
             )
         }
         if (pollOpen && onCreatePoll != null) {
@@ -1086,7 +1135,8 @@ private fun Composer(
                 disguise = onDisguise != null,
                 camera = onAttachFile != null && !recording,
                 location = onSendLocation != null,
-            )
+                scanQr = !recording,
+            ).filter { it != AttachmentPanelSpec.Tile.SCAN_QR || onSendScanned != null }
             if (onAttachViewOnce != null && composer.attachEnabled) {
                 ViewOnceToggle(attachOnce, t("media_picker.view_once.description"), { attachOnce = it },
                     Modifier.padding(horizontal = OshiTheme.md, vertical = OshiTheme.xs))
@@ -1099,7 +1149,7 @@ private fun Composer(
                 onChooseFiles = { panelOpen = false; if (!busy) chooseGallery() },
                 onTile = { tile ->
                     panelOpen = false
-                    gifOpen = false; pollOpen = false; contactOpen = false
+                    gifOpen = false; pollOpen = false; contactOpen = false; qrOpen = false
                     when (tile) {
                         AttachmentPanelSpec.Tile.GALLERY -> if (!busy) chooseGallery()
                         AttachmentPanelSpec.Tile.CAMERA -> if (!busy) {
@@ -1115,6 +1165,7 @@ private fun Composer(
                         AttachmentPanelSpec.Tile.VIDEO_NOTE -> if (!busy) videoOpen = true
                         AttachmentPanelSpec.Tile.DISGUISE -> onDisguise?.invoke()
                         AttachmentPanelSpec.Tile.LOCATION -> if (!busy) locationOpen = true
+                        AttachmentPanelSpec.Tile.SCAN_QR -> qrOpen = true
                     }
                 },
                 onClose = { panelOpen = false },
@@ -1235,11 +1286,11 @@ private fun Composer(
             ComposerPill(Modifier.weight(1f)) {
                 // __MESHCORE__ textOnly (MeshCore conversations): no "+", no capture buttons.
                 if (!textOnly) AttachButton(
-                    enabled = (composer.attachEnabled || onDisguise != null) && !busy,
+                    enabled = (composer.attachEnabled || onDisguise != null || onSendScanned != null) && !busy,
                     open = whyOpen || panelOpen,
                     onClick = {
                         // __ATTACH_PANEL_2027__ "+" opens the panel; it used to open the chooser.
-                        if (composer.attachEnabled || onDisguise != null) { whyOpen = false; panelOpen = !panelOpen }
+                        if (composer.attachEnabled || onDisguise != null || onSendScanned != null) { whyOpen = false; panelOpen = !panelOpen }
                         else whyOpen = !whyOpen
                     },
                 )
@@ -2194,3 +2245,6 @@ private fun MeshCoreCounterRow(info: com.oshi.desktop.ui.state.MeshCoreThreadInf
         }
     }
 }
+
+/** __CHAT_QR_SCAN_2026_11_30__ "Added to the message box" / "Added to the message box: 3". */
+private fun boxLine(n: Int): String = if (n == 1) t("desktop.chatqr.added") else t("desktop.chatqr.added_count", n)

@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "مسح رمز QR",
+  "desktop.chatqr.title": "مسح رمز QR",
+  "desktop.chatqr.from_image": "اختيار صورة",
+  "desktop.chatqr.from_clipboard": "لصق من الحافظة",
+  "desktop.chatqr.camera": "استخدام الكاميرا",
+  "desktop.chatqr.camera_hint": "وجّه رمز QR نحو الكاميرا.",
+  "desktop.chatqr.auto_send": "إرسال تلقائي",
+  "desktop.chatqr.auto_send.detail": "يُرسَل كل رمز تتم قراءته فورًا إلى هذه المحادثة. عند الإيقاف: يُضاف إلى مربع الرسالة لتتحقق منه أولًا.",
+  "desktop.chatqr.added": "أُضيف إلى مربع الرسالة",
+  "desktop.chatqr.added_count": "أُضيفت إلى مربع الرسالة: %d",
+  "desktop.chatqr.sent": "تم الإرسال",
+  "desktop.chatqr.sent_count": "الرموز المُرسلة: %d",
+  "desktop.chatqr.not_sent_count": "لم تُرسَل: %d",
+  "desktop.chatqr.already_sent": "أُرسل من قبل",
+  "desktop.chatqr.none_found": "لم يُعثر على رمز QR في هذه الصورة.",
+  "desktop.chatqr.unreadable": "هذا الملف ليس صورة يمكن لـ OSHI قراءتها.",
+  "desktop.chatqr.too_large": "هذه الصورة كبيرة جدًا للمسح.",
+  "desktop.chatqr.clipboard_empty": "لا توجد صورة في الحافظة. انسخ لقطة شاشة للرمز ثم حاول مرة أخرى.",
+  "desktop.chatqr.hint": "تتم القراءة على هذا الكمبيوتر. لا يُرفع أي شيء."
+}

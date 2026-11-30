@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Scan QR code",
+  "desktop.chatqr.title": "Scan a QR code",
+  "desktop.chatqr.from_image": "Choose an image",
+  "desktop.chatqr.from_clipboard": "Paste from clipboard",
+  "desktop.chatqr.camera": "Use the camera",
+  "desktop.chatqr.camera_hint": "Hold the QR code up to the camera.",
+  "desktop.chatqr.auto_send": "Send automatically",
+  "desktop.chatqr.auto_send.detail": "Each code read is sent to this conversation right away. Off: it goes into the message box so you can check it first.",
+  "desktop.chatqr.added": "Added to the message box",
+  "desktop.chatqr.added_count": "Added to the message box: %d",
+  "desktop.chatqr.sent": "Sent",
+  "desktop.chatqr.sent_count": "Codes sent: %d",
+  "desktop.chatqr.not_sent_count": "Not sent: %d",
+  "desktop.chatqr.already_sent": "Already sent",
+  "desktop.chatqr.none_found": "No QR code found in this image.",
+  "desktop.chatqr.unreadable": "This file is not an image OSHI can read.",
+  "desktop.chatqr.too_large": "This image is too large to scan.",
+  "desktop.chatqr.clipboard_empty": "No image on the clipboard. Copy a screenshot of the code, then try again.",
+  "desktop.chatqr.hint": "Read on this computer. Nothing is uploaded."
+}

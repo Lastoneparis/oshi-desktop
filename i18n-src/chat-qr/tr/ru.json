@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Сканировать QR-код",
+  "desktop.chatqr.title": "Сканировать QR-код",
+  "desktop.chatqr.from_image": "Выбрать изображение",
+  "desktop.chatqr.from_clipboard": "Вставить из буфера обмена",
+  "desktop.chatqr.camera": "Использовать камеру",
+  "desktop.chatqr.camera_hint": "Поднесите QR-код к камере.",
+  "desktop.chatqr.auto_send": "Отправлять автоматически",
+  "desktop.chatqr.auto_send.detail": "Каждый считанный код сразу отправляется в этот чат. Выключено: код попадает в поле сообщения, чтобы вы сначала его проверили.",
+  "desktop.chatqr.added": "Добавлено в поле сообщения",
+  "desktop.chatqr.added_count": "Добавлено в поле сообщения: %d",
+  "desktop.chatqr.sent": "Отправлено",
+  "desktop.chatqr.sent_count": "Отправлено кодов: %d",
+  "desktop.chatqr.not_sent_count": "Не отправлено: %d",
+  "desktop.chatqr.already_sent": "Уже отправлено",
+  "desktop.chatqr.none_found": "На этом изображении не найден QR-код.",
+  "desktop.chatqr.unreadable": "Этот файл не является изображением, которое может прочитать OSHI.",
+  "desktop.chatqr.too_large": "Это изображение слишком большое для сканирования.",
+  "desktop.chatqr.clipboard_empty": "В буфере обмена нет изображения. Скопируйте снимок экрана с кодом и попробуйте снова.",
+  "desktop.chatqr.hint": "Распознаётся на этом компьютере. Ничего не загружается в сеть."
+}

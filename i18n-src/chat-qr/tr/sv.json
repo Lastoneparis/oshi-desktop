@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Skanna QR-kod",
+  "desktop.chatqr.title": "Skanna en QR-kod",
+  "desktop.chatqr.from_image": "Välj en bild",
+  "desktop.chatqr.from_clipboard": "Klistra in från urklipp",
+  "desktop.chatqr.camera": "Använd kameran",
+  "desktop.chatqr.camera_hint": "Håll upp QR-koden framför kameran.",
+  "desktop.chatqr.auto_send": "Skicka automatiskt",
+  "desktop.chatqr.auto_send.detail": "Varje kod som läses skickas direkt till den här konversationen. Av: den hamnar i meddelandefältet så att du kan kontrollera den först.",
+  "desktop.chatqr.added": "Tillagd i meddelandefältet",
+  "desktop.chatqr.added_count": "Tillagda i meddelandefältet: %d",
+  "desktop.chatqr.sent": "Skickat",
+  "desktop.chatqr.sent_count": "Koder skickade: %d",
+  "desktop.chatqr.not_sent_count": "Inte skickade: %d",
+  "desktop.chatqr.already_sent": "Redan skickat",
+  "desktop.chatqr.none_found": "Ingen QR-kod hittades i den här bilden.",
+  "desktop.chatqr.unreadable": "Den här filen är inte en bild som OSHI kan läsa.",
+  "desktop.chatqr.too_large": "Den här bilden är för stor för att skannas.",
+  "desktop.chatqr.clipboard_empty": "Ingen bild i urklipp. Kopiera en skärmbild av koden och försök igen.",
+  "desktop.chatqr.hint": "Läses på den här datorn. Inget laddas upp."
+}

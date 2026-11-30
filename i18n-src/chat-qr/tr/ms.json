@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Imbas kod QR",
+  "desktop.chatqr.title": "Imbas kod QR",
+  "desktop.chatqr.from_image": "Pilih imej",
+  "desktop.chatqr.from_clipboard": "Tampal dari papan keratan",
+  "desktop.chatqr.camera": "Guna kamera",
+  "desktop.chatqr.camera_hint": "Halakan kod QR ke kamera.",
+  "desktop.chatqr.auto_send": "Hantar secara automatik",
+  "desktop.chatqr.auto_send.detail": "Setiap kod yang dibaca terus dihantar ke perbualan ini. Mati: ia dimasukkan ke dalam kotak mesej supaya anda boleh menyemaknya dahulu.",
+  "desktop.chatqr.added": "Ditambah ke kotak mesej",
+  "desktop.chatqr.added_count": "Ditambah ke kotak mesej: %d",
+  "desktop.chatqr.sent": "Dihantar",
+  "desktop.chatqr.sent_count": "Kod dihantar: %d",
+  "desktop.chatqr.not_sent_count": "Tidak dihantar: %d",
+  "desktop.chatqr.already_sent": "Sudah dihantar",
+  "desktop.chatqr.none_found": "Tiada kod QR ditemui dalam imej ini.",
+  "desktop.chatqr.unreadable": "Fail ini bukan imej yang boleh dibaca oleh OSHI.",
+  "desktop.chatqr.too_large": "Imej ini terlalu besar untuk diimbas.",
+  "desktop.chatqr.clipboard_empty": "Tiada imej dalam papan keratan. Salin tangkapan skrin kod itu, kemudian cuba lagi.",
+  "desktop.chatqr.hint": "Dibaca pada komputer ini. Tiada apa-apa dimuat naik."
+}

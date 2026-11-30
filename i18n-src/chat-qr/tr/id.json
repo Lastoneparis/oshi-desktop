@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Pindai kode QR",
+  "desktop.chatqr.title": "Pindai kode QR",
+  "desktop.chatqr.from_image": "Pilih gambar",
+  "desktop.chatqr.from_clipboard": "Tempel dari papan klip",
+  "desktop.chatqr.camera": "Gunakan kamera",
+  "desktop.chatqr.camera_hint": "Arahkan kode QR ke kamera.",
+  "desktop.chatqr.auto_send": "Kirim otomatis",
+  "desktop.chatqr.auto_send.detail": "Setiap kode yang terbaca langsung dikirim ke percakapan ini. Mati: kode masuk ke kotak pesan agar bisa Anda periksa dulu.",
+  "desktop.chatqr.added": "Ditambahkan ke kotak pesan",
+  "desktop.chatqr.added_count": "Ditambahkan ke kotak pesan: %d",
+  "desktop.chatqr.sent": "Terkirim",
+  "desktop.chatqr.sent_count": "Kode terkirim: %d",
+  "desktop.chatqr.not_sent_count": "Tidak terkirim: %d",
+  "desktop.chatqr.already_sent": "Sudah dikirim",
+  "desktop.chatqr.none_found": "Tidak ada kode QR di gambar ini.",
+  "desktop.chatqr.unreadable": "File ini bukan gambar yang dapat dibaca OSHI.",
+  "desktop.chatqr.too_large": "Gambar ini terlalu besar untuk dipindai.",
+  "desktop.chatqr.clipboard_empty": "Tidak ada gambar di papan klip. Salin tangkapan layar kode, lalu coba lagi.",
+  "desktop.chatqr.hint": "Dibaca di komputer ini. Tidak ada yang diunggah."
+}

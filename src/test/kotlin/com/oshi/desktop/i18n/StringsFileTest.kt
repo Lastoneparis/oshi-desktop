@@ -354,7 +354,9 @@ class StringsFileTest {
         // merged into release/desktop-1.6.6. Desktop-only prefix, so the iOS branch's strict_* keys never collide.
         // 5635 → 5640 on 2026-11-29 (5 keys): __SWITCH_TO_PHONE_ACCOUNT_2026_11_29__ desktop.switch.* (Settings →
         // Backup "Use your phone's account"), from OSHI-Desktop/i18n-src/phone-account, all 34 .lproj, re-extracted.
-        assertEquals("en Localizable key count", 5640, en.localizable.size)
+        // 5640 → 5659 on 2026-11-30 (19 keys): __CHAT_QR_SCAN_2026_11_30__ desktop.chatqr.* (in-chat QR
+        // scanner, Lastoneparis/OSHI#7), from OSHI-Desktop/i18n-src/chat-qr, all 34 .lproj, re-extracted.
+        assertEquals("en Localizable key count", 5659, en.localizable.size)
         assertEquals("en InfoPlist key count", 16, en.infoPlist.size)
         assertEquals("Messages", en.localizable["tab.messages"])
         // Spot-check a value with an escape and one with a bare percent.

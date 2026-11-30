@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Ler código QR",
+  "desktop.chatqr.title": "Ler um código QR",
+  "desktop.chatqr.from_image": "Escolher uma imagem",
+  "desktop.chatqr.from_clipboard": "Colar da área de transferência",
+  "desktop.chatqr.camera": "Usar a câmara",
+  "desktop.chatqr.camera_hint": "Aponte a câmara para o código QR.",
+  "desktop.chatqr.auto_send": "Enviar automaticamente",
+  "desktop.chatqr.auto_send.detail": "Cada código lido é enviado de imediato para esta conversa. Desativado: vai para a caixa de mensagem para o verificar primeiro.",
+  "desktop.chatqr.added": "Adicionado à caixa de mensagem",
+  "desktop.chatqr.added_count": "Adicionados à caixa de mensagem: %d",
+  "desktop.chatqr.sent": "Enviado",
+  "desktop.chatqr.sent_count": "Códigos enviados: %d",
+  "desktop.chatqr.not_sent_count": "Não enviados: %d",
+  "desktop.chatqr.already_sent": "Já enviado",
+  "desktop.chatqr.none_found": "Nenhum código QR encontrado nesta imagem.",
+  "desktop.chatqr.unreadable": "Este ficheiro não é uma imagem que o OSHI consiga ler.",
+  "desktop.chatqr.too_large": "Esta imagem é demasiado grande para ser lida.",
+  "desktop.chatqr.clipboard_empty": "Nenhuma imagem na área de transferência. Copie uma captura de ecrã do código e tente novamente.",
+  "desktop.chatqr.hint": "Lido neste computador. Nada é carregado."
+}

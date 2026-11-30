@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "QR कोड स्कैन करें",
+  "desktop.chatqr.title": "QR कोड स्कैन करें",
+  "desktop.chatqr.from_image": "इमेज चुनें",
+  "desktop.chatqr.from_clipboard": "क्लिपबोर्ड से पेस्ट करें",
+  "desktop.chatqr.camera": "कैमरा इस्तेमाल करें",
+  "desktop.chatqr.camera_hint": "QR कोड को कैमरे के सामने रखें।",
+  "desktop.chatqr.auto_send": "अपने-आप भेजें",
+  "desktop.chatqr.auto_send.detail": "पढ़ा गया हर कोड तुरंत इस बातचीत में भेज दिया जाता है। बंद: वह संदेश बॉक्स में जाता है ताकि आप पहले उसे जाँच सकें।",
+  "desktop.chatqr.added": "संदेश बॉक्स में जोड़ा गया",
+  "desktop.chatqr.added_count": "संदेश बॉक्स में जोड़े गए: %d",
+  "desktop.chatqr.sent": "भेजा गया",
+  "desktop.chatqr.sent_count": "भेजे गए कोड: %d",
+  "desktop.chatqr.not_sent_count": "नहीं भेजे गए: %d",
+  "desktop.chatqr.already_sent": "पहले ही भेजा जा चुका है",
+  "desktop.chatqr.none_found": "इस इमेज में कोई QR कोड नहीं मिला।",
+  "desktop.chatqr.unreadable": "यह फ़ाइल ऐसी इमेज नहीं है जिसे OSHI पढ़ सके।",
+  "desktop.chatqr.too_large": "यह इमेज स्कैन करने के लिए बहुत बड़ी है।",
+  "desktop.chatqr.clipboard_empty": "क्लिपबोर्ड में कोई इमेज नहीं है। कोड का स्क्रीनशॉट कॉपी करें, फिर दोबारा कोशिश करें।",
+  "desktop.chatqr.hint": "इसी कंप्यूटर पर पढ़ा जाता है। कुछ भी अपलोड नहीं होता।"
+}

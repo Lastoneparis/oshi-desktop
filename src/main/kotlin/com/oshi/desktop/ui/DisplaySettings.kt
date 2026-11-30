@@ -47,6 +47,14 @@ object DisplaySettings {
     var defaultWallpaper: WallpaperId by mutableStateOf(WallpaperId.NONE)
         private set
 
+    /**
+     * __CHAT_QR_SCAN_2026_11_30__ The in-chat QR scanner's "Send automatically" switch: off
+     * (the default) puts each code read in the message box; on sends it at once. Remembered
+     * on this computer, for every conversation, like the phones' own switch.
+     */
+    var qrAutoSend: Boolean by mutableStateOf(false)
+        private set
+
     val TEXT_SCALES = listOf(0.9f, 1f, 1.15f, 1.3f)
 
     @Volatile private var file: File? = null
@@ -61,6 +69,7 @@ object DisplaySettings {
                 languageOverride = lang
                 textScale = json.optDouble(KEY_TEXT_SCALE, 1.0).toFloat().takeIf { it in TEXT_SCALES } ?: 1f
                 defaultWallpaper = WallpaperId.fromId(json.optString(KEY_WALLPAPER, null))
+                qrAutoSend = json.optBoolean(KEY_QR_AUTO_SEND, false)
             }
         }
         applyLanguage()
@@ -82,6 +91,11 @@ object DisplaySettings {
 
     fun changeDefaultWallpaper(paper: WallpaperId) {
         defaultWallpaper = paper
+        save()
+    }
+
+    fun changeQrAutoSend(on: Boolean) {
+        qrAutoSend = on
         save()
     }
 
@@ -125,6 +139,7 @@ object DisplaySettings {
                     .put(KEY_LANGUAGE, languageOverride ?: "")
                     .put(KEY_TEXT_SCALE, textScale.toDouble())
                     .put(KEY_WALLPAPER, defaultWallpaper.id)
+                    .put(KEY_QR_AUTO_SEND, qrAutoSend)
                     .toString()
                     .toByteArray(Charsets.UTF_8),
             )
@@ -137,4 +152,5 @@ object DisplaySettings {
     private const val KEY_LANGUAGE = "language"
     private const val KEY_TEXT_SCALE = "textScale"
     private const val KEY_WALLPAPER = "defaultWallpaper"
+    private const val KEY_QR_AUTO_SEND = "chatQrAutoSend"
 }

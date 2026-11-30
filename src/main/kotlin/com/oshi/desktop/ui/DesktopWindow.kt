@@ -1058,6 +1058,9 @@ private fun MessagesDestination(
                                 model.attach(f, type, discardAfterSend = discard, viewOnce = once)
                             },
                             onGif = { model.attach(it, com.oshi.desktop.store.MediaType.IMAGE) },   // __GIF_PACK_2026_09_23__
+                            // __CHAT_QR_SCAN_2026_11_30__ the in-chat QR scanner's auto-send: ordinary text
+                            // messages through the model's normal client calls; the typed draft is untouched.
+                            onSendScanned = { texts, done -> model.sendScanned(thread.conversationId, texts, done) },
                             // __VIDEO_NOTE_2026_09_24__ the sealed MP4 stays as our own bubble (not discarded).
                             onVideoNote = { file, meta -> model.attach(file, com.oshi.desktop.store.MediaType.VIDEO, videoNote = meta) },
                             onRenameGroup = { model.renameGroup(thread.conversationId, it) },

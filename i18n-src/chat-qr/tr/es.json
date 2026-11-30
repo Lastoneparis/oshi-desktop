@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Escanear código QR",
+  "desktop.chatqr.title": "Escanear un código QR",
+  "desktop.chatqr.from_image": "Elegir una imagen",
+  "desktop.chatqr.from_clipboard": "Pegar desde el portapapeles",
+  "desktop.chatqr.camera": "Usar la cámara",
+  "desktop.chatqr.camera_hint": "Acerca el código QR a la cámara.",
+  "desktop.chatqr.auto_send": "Enviar automáticamente",
+  "desktop.chatqr.auto_send.detail": "Cada código leído se envía de inmediato a esta conversación. Desactivado: va al cuadro de mensaje para que lo revises antes.",
+  "desktop.chatqr.added": "Añadido al cuadro de mensaje",
+  "desktop.chatqr.added_count": "Añadidos al cuadro de mensaje: %d",
+  "desktop.chatqr.sent": "Enviado",
+  "desktop.chatqr.sent_count": "Códigos enviados: %d",
+  "desktop.chatqr.not_sent_count": "No enviados: %d",
+  "desktop.chatqr.already_sent": "Ya enviado",
+  "desktop.chatqr.none_found": "No se encontró ningún código QR en esta imagen.",
+  "desktop.chatqr.unreadable": "Este archivo no es una imagen que OSHI pueda leer.",
+  "desktop.chatqr.too_large": "Esta imagen es demasiado grande para escanearla.",
+  "desktop.chatqr.clipboard_empty": "No hay ninguna imagen en el portapapeles. Copia una captura de pantalla del código y vuelve a intentarlo.",
+  "desktop.chatqr.hint": "Se lee en este ordenador. No se sube nada."
+}

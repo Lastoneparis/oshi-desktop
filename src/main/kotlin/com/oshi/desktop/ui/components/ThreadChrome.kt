@@ -122,6 +122,8 @@ data class ThreadChromePreview(
     val reportMemberAddress: String? = null,
     /** __LOCK_STOPS_CAMERA__ the composer's camera panel starts open (renderer / tests). */
     val cameraOpen: Boolean = false,
+    /** __CHAT_QR_SCAN_2026_11_30__ the in-chat QR scanner starts open (renderer). */
+    val qrScanOpen: Boolean = false,
     /** __GROUP_INFO_SETTINGS_2026_11_20__ a group-settings dialog starts open (renderer). */
     val groupDialog: GroupSettingsDialog? = null,
 )

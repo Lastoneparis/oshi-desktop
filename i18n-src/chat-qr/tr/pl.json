@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Skanuj kod QR",
+  "desktop.chatqr.title": "Skanuj kod QR",
+  "desktop.chatqr.from_image": "Wybierz obraz",
+  "desktop.chatqr.from_clipboard": "Wklej ze schowka",
+  "desktop.chatqr.camera": "Użyj kamery",
+  "desktop.chatqr.camera_hint": "Przyłóż kod QR do kamery.",
+  "desktop.chatqr.auto_send": "Wysyłaj automatycznie",
+  "desktop.chatqr.auto_send.detail": "Każdy odczytany kod jest od razu wysyłany do tej rozmowy. Wyłączone: trafia do pola wiadomości, aby najpierw go sprawdzić.",
+  "desktop.chatqr.added": "Dodano do pola wiadomości",
+  "desktop.chatqr.added_count": "Dodano do pola wiadomości: %d",
+  "desktop.chatqr.sent": "Wysłano",
+  "desktop.chatqr.sent_count": "Wysłane kody: %d",
+  "desktop.chatqr.not_sent_count": "Niewysłane: %d",
+  "desktop.chatqr.already_sent": "Już wysłano",
+  "desktop.chatqr.none_found": "Na tym obrazie nie znaleziono kodu QR.",
+  "desktop.chatqr.unreadable": "Ten plik nie jest obrazem, który OSHI potrafi odczytać.",
+  "desktop.chatqr.too_large": "Ten obraz jest za duży, aby go zeskanować.",
+  "desktop.chatqr.clipboard_empty": "W schowku nie ma obrazu. Skopiuj zrzut ekranu z kodem i spróbuj ponownie.",
+  "desktop.chatqr.hint": "Odczytywane na tym komputerze. Nic nie jest wysyłane do sieci."
+}

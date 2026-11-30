@@ -59,6 +59,8 @@ object AttachmentPanelSpec {
         GALLERY(Glyph.IMAGE, null, Color(0xFF2980FA)),
         /** __DESKTOP_CAMERA_2027__ this computer's camera: a photo (marked up before sending) or a clip. */
         CAMERA(Glyph.CAMERA, null, Color(0xFF5E5CE6)),
+        /** __CHAT_QR_SCAN_2026_11_30__ read a QR from a picture, the clipboard or the camera; the text goes in the box. */
+        SCAN_QR(Glyph.QR, null, Color(0xFF34C759)),
         FILE(Glyph.FILE, null, Color(0xFFFF9E1A)),
         GIF(null, "GIF", Color(0xFFB854ED)),
         CONTACT(Glyph.PERSON, null, Color(0xFF8C735C)),
@@ -72,7 +74,8 @@ object AttachmentPanelSpec {
     /**
      * The tiles shown, in order, for the callbacks that exist. [attachEnabled] false (a
      * group whose members cannot all decrypt media, a bot/radio lane) leaves only what does
-     * not travel as an attachment: the disguise, which never touches the relay.
+     * not travel as an attachment: the disguise, which never touches the relay — and the QR
+     * scanner, whose result is TEXT (it sits right after the photo/camera tiles otherwise).
      */
     fun tiles(
         attachEnabled: Boolean,
@@ -83,10 +86,12 @@ object AttachmentPanelSpec {
         disguise: Boolean,
         camera: Boolean = false,
         location: Boolean = false,
+        scanQr: Boolean = false,
     ): List<Tile> = buildList {
         if (attachEnabled) {
             add(Tile.GALLERY)
             if (camera) add(Tile.CAMERA)
+            if (scanQr) add(Tile.SCAN_QR)
             add(Tile.FILE)
             if (gif) add(Tile.GIF)
             if (contact) add(Tile.CONTACT)
@@ -95,6 +100,8 @@ object AttachmentPanelSpec {
             if (location) add(Tile.LOCATION)
             if (poll) add(Tile.POLL)
             if (videoNote) add(Tile.VIDEO_NOTE)
+        } else if (scanQr) {
+            add(Tile.SCAN_QR)
         }
         if (disguise) add(Tile.DISGUISE)
     }
@@ -103,6 +110,7 @@ object AttachmentPanelSpec {
     fun label(tile: Tile): String = when (tile) {
         Tile.GALLERY -> t("chat.gallery")
         Tile.CAMERA -> t("chat.camera")
+        Tile.SCAN_QR -> t("desktop.chatqr.tile")
         Tile.FILE -> t("attach.option.file")
         Tile.GIF -> t("gif.picker.title")
         Tile.CONTACT -> t("attach.option.contact")

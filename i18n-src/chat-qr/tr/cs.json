@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Naskenovat QR kód",
+  "desktop.chatqr.title": "Naskenovat QR kód",
+  "desktop.chatqr.from_image": "Vybrat obrázek",
+  "desktop.chatqr.from_clipboard": "Vložit ze schránky",
+  "desktop.chatqr.camera": "Použít kameru",
+  "desktop.chatqr.camera_hint": "Podržte QR kód před kamerou.",
+  "desktop.chatqr.auto_send": "Odesílat automaticky",
+  "desktop.chatqr.auto_send.detail": "Každý načtený kód se hned odešle do této konverzace. Vypnuto: vloží se do pole zprávy, abyste ho mohli nejdřív zkontrolovat.",
+  "desktop.chatqr.added": "Přidáno do pole zprávy",
+  "desktop.chatqr.added_count": "Přidáno do pole zprávy: %d",
+  "desktop.chatqr.sent": "Odesláno",
+  "desktop.chatqr.sent_count": "Odeslané kódy: %d",
+  "desktop.chatqr.not_sent_count": "Neodesláno: %d",
+  "desktop.chatqr.already_sent": "Už odesláno",
+  "desktop.chatqr.none_found": "Na tomto obrázku nebyl nalezen žádný QR kód.",
+  "desktop.chatqr.unreadable": "Tento soubor není obrázek, který OSHI dokáže přečíst.",
+  "desktop.chatqr.too_large": "Tento obrázek je pro skenování příliš velký.",
+  "desktop.chatqr.clipboard_empty": "Ve schránce není žádný obrázek. Zkopírujte snímek obrazovky s kódem a zkuste to znovu.",
+  "desktop.chatqr.hint": "Čte se na tomto počítači. Nic se nenahrává."
+}

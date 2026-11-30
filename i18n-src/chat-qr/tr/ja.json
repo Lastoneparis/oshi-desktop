@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "QRコードをスキャン",
+  "desktop.chatqr.title": "QRコードをスキャン",
+  "desktop.chatqr.from_image": "画像を選択",
+  "desktop.chatqr.from_clipboard": "クリップボードから貼り付け",
+  "desktop.chatqr.camera": "カメラを使う",
+  "desktop.chatqr.camera_hint": "QRコードをカメラにかざしてください。",
+  "desktop.chatqr.auto_send": "自動で送信",
+  "desktop.chatqr.auto_send.detail": "読み取ったコードはすぐにこの会話へ送信されます。オフ：メッセージ欄に入るので、先に確認できます。",
+  "desktop.chatqr.added": "メッセージ欄に追加しました",
+  "desktop.chatqr.added_count": "メッセージ欄に追加：%d",
+  "desktop.chatqr.sent": "送信しました",
+  "desktop.chatqr.sent_count": "送信したコード：%d",
+  "desktop.chatqr.not_sent_count": "未送信：%d",
+  "desktop.chatqr.already_sent": "送信済み",
+  "desktop.chatqr.none_found": "この画像にQRコードが見つかりません。",
+  "desktop.chatqr.unreadable": "このファイルはOSHIが読み取れる画像ではありません。",
+  "desktop.chatqr.too_large": "この画像は大きすぎてスキャンできません。",
+  "desktop.chatqr.clipboard_empty": "クリップボードに画像がありません。コードのスクリーンショットをコピーしてから、もう一度お試しください。",
+  "desktop.chatqr.hint": "このコンピュータ上で読み取ります。何もアップロードされません。"
+}

@@ -70,6 +70,14 @@ class QrCameraScanner(
          * scan ended without one ([stopped] when the user closed it).
          */
         fun onFinished(payload: String?, error: String?, stopped: Boolean)
+        /**
+         * __CHAT_QR_SCAN_2026_11_30__ Called from the scan thread for each code read. Return
+         * true to KEEP SCANNING (the chat's auto-send mode reads code after code with the
+         * camera open); the default false ends the scan on the first code, which is what the
+         * contact screen has always done. While scanning continues, the same payload seen in
+         * consecutive frames is reported once, not ~20 times a second.
+         */
+        fun onDecoded(payload: String): Boolean = false
     }
 
     private val running = AtomicReference<AtomicBoolean?>(null)
@@ -105,11 +113,14 @@ class QrCameraScanner(
             val reader = MultiFormatReader().apply {
                 setHints(mapOf(DecodeHintType.TRY_HARDER to true))
             }
+            var lastKept: String? = null
             while (flag.get() && payload == null) {
                 val frame = source.next(wantPreview = true) ?: continue
                 val image = frame.preview ?: continue
                 listener.onPreview(image)
-                payload = decode(reader, image)
+                val read = decode(reader, image) ?: continue
+                if (read == lastKept) continue
+                if (listener.onDecoded(read)) lastKept = read else payload = read
             }
         } catch (t: Throwable) {
             error = t.message ?: t.javaClass.simpleName

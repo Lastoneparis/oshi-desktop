@@ -2916,6 +2916,56 @@ class ChatShellModel(
         }
     }
 
+    /**
+     * __CHAT_QR_SCAN_2026_11_30__ (Lastoneparis/OSHI#7) The in-chat QR scanner's auto-send:
+     * each text goes out as an ORDINARY text message, one after the other, through the same
+     * client calls [send] makes (`send` / `sendGroupText` / `meshCoreSend`) — no new network
+     * code and no special payload.
+     *
+     * It deliberately does NOT go through [draftText]/[send]: [send] sets [busy] (which
+     * refuses a second send until the first settles, so the second code of an image would be
+     * dropped) and clears the draft on success, and the window then copies that empty draft
+     * over whatever the user had typed. A scan must leave the box exactly as it was. Nor does
+     * it carry the reply target or the picked mentions: those belong to the typed message.
+     *
+     * Queued on [worker], so it runs after any send already in flight and in order. The
+     * outcome is the usual [notice] — "Sent" / "Sent 3 codes", or the failure of the last
+     * code that failed — and [onDone] gets (sent, failed) on the worker thread.
+     */
+    fun sendScanned(conversationId: String, texts: List<String>, onDone: (sent: Int, failed: Int) -> Unit = { _, _ -> }) {
+        val list = texts.filter { it.isNotBlank() }
+        if (list.isEmpty()) { onDone(0, 0); return }
+        val refused = synchronized(lock) {
+            val composer = composerFor(conversationId)
+            if (composer.enabled) null
+            else Notice(composer.disabledReason ?: t("conv.n.cannot_send"), Severity.ERROR).also { notice = it }
+        }
+        if (refused != null) { publish(); onDone(0, list.size); return }
+        val kind = kindOf(conversationId)
+        worker.execute {
+            var sent = 0
+            var failure: SendResult? = null
+            for (text in list) {
+                val r = try {
+                    when (kind) {
+                        ConversationKind.GROUP -> groupSendResult(client.sendGroupText(conversationId, text))
+                        ConversationKind.MESHCORE -> meshCoreSendResult(client.meshCoreSend(conversationId, text))
+                        else -> directSendResult(client.send(conversationId, text))
+                    }
+                } catch (e: Exception) {
+                    SendResult(t("conv.n.send_failed", "${e.javaClass.simpleName}: ${e.message}"), Severity.ERROR, keepDraft = true)
+                }
+                if (r.severity == Severity.ERROR) failure = r else sent++
+            }
+            synchronized(lock) {
+                notice = failure?.let { Notice(it.text, it.severity) }
+                    ?: Notice(if (sent == 1) t("desktop.chatqr.sent") else t("desktop.chatqr.sent_count", sent), Severity.OK)
+            }
+            publish()
+            onDone(sent, list.size - sent)
+        }
+    }
+
     // ------------------------------------------------------------------ send outcomes
 
     /** One shape for both send paths, so the composer has one thing to react to. */

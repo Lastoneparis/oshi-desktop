@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "QR kodu tara",
+  "desktop.chatqr.title": "QR kodu tara",
+  "desktop.chatqr.from_image": "Görsel seç",
+  "desktop.chatqr.from_clipboard": "Panodan yapıştır",
+  "desktop.chatqr.camera": "Kamerayı kullan",
+  "desktop.chatqr.camera_hint": "QR kodunu kameraya tutun.",
+  "desktop.chatqr.auto_send": "Otomatik gönder",
+  "desktop.chatqr.auto_send.detail": "Okunan her kod hemen bu sohbete gönderilir. Kapalı: önce kontrol edebilmeniz için mesaj kutusuna eklenir.",
+  "desktop.chatqr.added": "Mesaj kutusuna eklendi",
+  "desktop.chatqr.added_count": "Mesaj kutusuna eklendi: %d",
+  "desktop.chatqr.sent": "Gönderildi",
+  "desktop.chatqr.sent_count": "Gönderilen kodlar: %d",
+  "desktop.chatqr.not_sent_count": "Gönderilmedi: %d",
+  "desktop.chatqr.already_sent": "Zaten gönderildi",
+  "desktop.chatqr.none_found": "Bu görselde QR kodu bulunamadı.",
+  "desktop.chatqr.unreadable": "Bu dosya OSHI'nin okuyabildiği bir görsel değil.",
+  "desktop.chatqr.too_large": "Bu görsel taranamayacak kadar büyük.",
+  "desktop.chatqr.clipboard_empty": "Panoda görsel yok. Kodun ekran görüntüsünü kopyalayıp tekrar deneyin.",
+  "desktop.chatqr.hint": "Bu bilgisayarda okunur. Hiçbir şey yüklenmez."
+}

@@ -235,6 +235,9 @@ class MessagesScreens {
         shot("08-safety-number", 980, 760, 2f) { thread(d, ThreadChromePreview(verifyOpen = true)) }
         shot("09-export-chat", 980, 620, 2f) { thread(d, ThreadChromePreview(exportOpen = true)) }
         shot("10-plus-panel", 980, 760, 2f) { thread(d, ThreadChromePreview(panelOpen = true)) }
+        // __CHAT_QR_SCAN_2026_11_30__ the in-chat QR scanner, in a 1:1 and in a group.
+        shot("10c-qr-scan", 980, 760, 2f) { thread(d, ThreadChromePreview(qrScanOpen = true)) }
+        shot("10d-qr-scan-group", 980, 760, 2f) { thread(g, ThreadChromePreview(qrScanOpen = true)) }
         shot("11-poll-composer", 980, 900, 2f) { thread(g, ThreadChromePreview(pollOpen = true)) }
         shot("12-contact-picker", 980, 760, 2f) { thread(d, ThreadChromePreview(contactOpen = true), contacts = contacts()) }
         shot("13-search-in-chat", 980, 620, 2f) { thread(d, ThreadChromePreview(searchQuery = lang("gate", "porte", "البوابة"))) }
@@ -326,6 +329,7 @@ class MessagesScreens {
                 onSetContactVerified = {},
                 onVerifyPayload = { true },
                 onExport = {},
+                onSendScanned = { _, _ -> },
             )
         }
     }

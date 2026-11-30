@@ -365,6 +365,44 @@ class ChatShellModelTest {
      * so this is the one outcome where clearing the box would destroy the user's text with no
      * record of it anywhere.
      */
+    /**
+     * __CHAT_QR_SCAN_2026_11_30__ (Lastoneparis/OSHI#7) The in-chat scanner's auto-send: two
+     * codes from one image are two ordinary text messages, both sent — not one dropped because
+     * the first set `busy` — and the user's typed draft and reply are left alone.
+     */
+    @Test
+    fun `scanned codes are sent as ordinary messages and the typed draft is untouched`() {
+        val alice = fx.client("alice")
+        val bob = fx.client("bob")
+
+        val m = model(alice)
+        m.select(bob.address)
+        m.draft("half-typed")
+        var result: Pair<Int, Int>? = null
+        m.sendScanned(bob.address, listOf("https://example.org/ticket/1", "WIFI:S:cafe;T:WPA;P:pw;;")) { s, f -> result = s to f }
+
+        assertEquals(2 to 0, result)
+        val bodies = m.state.thread!!.messages.filter { it.fromMe }.map { it.body }
+        assertEquals(listOf("https://example.org/ticket/1", "WIFI:S:cafe;T:WPA;P:pw;;"), bodies)
+        assertTrue(m.state.thread!!.messages.filter { it.fromMe }.none { it.failed })
+        assertEquals("half-typed", m.state.draft)
+        assertFalse(m.state.busy)
+        assertEquals(Severity.OK, m.state.notice?.severity)
+        assertEquals("Codes sent: 2", m.state.notice?.text)
+    }
+
+    @Test
+    fun `a scanned code to a peer with no keys is reported as not sent`() {
+        val alice = fx.client("alice")
+        val nobody = unpublishedAddress()
+        val m = model(alice)
+        m.select(nobody)
+        var result: Pair<Int, Int>? = null
+        m.sendScanned(nobody, listOf("code")) { s, f -> result = s to f }
+        assertEquals(0 to 1, result)
+        assertEquals(Severity.ERROR, m.state.notice?.severity)
+    }
+
     @Test
     fun `a control payload is refused and the typed text survives`() {
         val alice = fx.client("alice")

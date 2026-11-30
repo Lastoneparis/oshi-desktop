@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "扫描二维码",
+  "desktop.chatqr.title": "扫描二维码",
+  "desktop.chatqr.from_image": "选择图片",
+  "desktop.chatqr.from_clipboard": "从剪贴板粘贴",
+  "desktop.chatqr.camera": "使用摄像头",
+  "desktop.chatqr.camera_hint": "将二维码对准摄像头。",
+  "desktop.chatqr.auto_send": "自动发送",
+  "desktop.chatqr.auto_send.detail": "读取到的每个码都会立即发送到此对话。关闭时：放入消息框，方便你先检查。",
+  "desktop.chatqr.added": "已添加到消息框",
+  "desktop.chatqr.added_count": "已添加到消息框：%d",
+  "desktop.chatqr.sent": "已发送",
+  "desktop.chatqr.sent_count": "已发送的码：%d",
+  "desktop.chatqr.not_sent_count": "未发送：%d",
+  "desktop.chatqr.already_sent": "已发送过",
+  "desktop.chatqr.none_found": "此图片中未找到二维码。",
+  "desktop.chatqr.unreadable": "此文件不是 OSHI 能读取的图片。",
+  "desktop.chatqr.too_large": "此图片太大，无法扫描。",
+  "desktop.chatqr.clipboard_empty": "剪贴板中没有图片。请复制该码的截图，然后重试。",
+  "desktop.chatqr.hint": "在本机读取，不会上传任何内容。"
+}

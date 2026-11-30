@@ -122,6 +122,27 @@ class QrCameraScannerTest {
         )
     }
 
+    @Test
+    fun `in continuous mode code after code is read, each once while it stays in view`() {
+        // __CHAT_QR_SCAN_2026_11_30__ the chat's auto-send keeps the camera open: A held for
+        // three frames, then B, then A again — reported A, B, A, and never A three times.
+        val frames = listOf(qrFrame("A-code"), qrFrame("A-code"), qrFrame("A-code"), blank(320, 240), qrFrame("B-code"), qrFrame("A-code"))
+        val source = FakeCamera(frames)
+        val seen = java.util.Collections.synchronizedList(ArrayList<String>())
+        val third = CountDownLatch(3)
+        val done = CountDownLatch(1)
+        val scanner = QrCameraScanner { source }
+        scanner.start(object : QrCameraScanner.Listener {
+            override fun onDecoded(payload: String): Boolean { seen += payload; third.countDown(); return true }
+            override fun onFinished(payload: String?, error: String?, stopped: Boolean) { done.countDown() }
+        })
+        assertTrue("three reads never arrived: $seen", third.await(30, TimeUnit.SECONDS))
+        scanner.stop()
+        assertTrue(done.await(30, TimeUnit.SECONDS))
+        assertEquals(listOf("A-code", "B-code", "A-code"), seen.toList())
+        assertTrue(source.closed)
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     /**

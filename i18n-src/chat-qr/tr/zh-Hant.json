@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "掃描 QR 碼",
+  "desktop.chatqr.title": "掃描 QR 碼",
+  "desktop.chatqr.from_image": "選擇圖片",
+  "desktop.chatqr.from_clipboard": "從剪貼簿貼上",
+  "desktop.chatqr.camera": "使用相機",
+  "desktop.chatqr.camera_hint": "將 QR 碼對準相機。",
+  "desktop.chatqr.auto_send": "自動傳送",
+  "desktop.chatqr.auto_send.detail": "讀取到的每個碼都會立即傳送到此對話。關閉時：放入訊息欄，讓你先檢查。",
+  "desktop.chatqr.added": "已加入訊息欄",
+  "desktop.chatqr.added_count": "已加入訊息欄：%d",
+  "desktop.chatqr.sent": "已傳送",
+  "desktop.chatqr.sent_count": "已傳送的碼：%d",
+  "desktop.chatqr.not_sent_count": "未傳送：%d",
+  "desktop.chatqr.already_sent": "已傳送過",
+  "desktop.chatqr.none_found": "此圖片中找不到 QR 碼。",
+  "desktop.chatqr.unreadable": "此檔案不是 OSHI 能讀取的圖片。",
+  "desktop.chatqr.too_large": "此圖片太大，無法掃描。",
+  "desktop.chatqr.clipboard_empty": "剪貼簿中沒有圖片。請複製該碼的螢幕截圖，然後再試一次。",
+  "desktop.chatqr.hint": "在這台電腦上讀取，不會上傳任何內容。"
+}

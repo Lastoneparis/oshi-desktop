@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "اسکن کد QR",
+  "desktop.chatqr.title": "اسکن کد QR",
+  "desktop.chatqr.from_image": "انتخاب تصویر",
+  "desktop.chatqr.from_clipboard": "چسباندن از کلیپ‌بورد",
+  "desktop.chatqr.camera": "استفاده از دوربین",
+  "desktop.chatqr.camera_hint": "کد QR را جلوی دوربین بگیرید.",
+  "desktop.chatqr.auto_send": "ارسال خودکار",
+  "desktop.chatqr.auto_send.detail": "هر کدی که خوانده شود بلافاصله به این گفتگو فرستاده می‌شود. خاموش: در کادر پیام قرار می‌گیرد تا اول آن را بررسی کنید.",
+  "desktop.chatqr.added": "به کادر پیام اضافه شد",
+  "desktop.chatqr.added_count": "به کادر پیام اضافه شد: %d",
+  "desktop.chatqr.sent": "ارسال شد",
+  "desktop.chatqr.sent_count": "کدهای ارسال‌شده: %d",
+  "desktop.chatqr.not_sent_count": "ارسال‌نشده: %d",
+  "desktop.chatqr.already_sent": "قبلاً ارسال شده",
+  "desktop.chatqr.none_found": "در این تصویر کد QR پیدا نشد.",
+  "desktop.chatqr.unreadable": "این فایل تصویری نیست که OSHI بتواند بخواند.",
+  "desktop.chatqr.too_large": "این تصویر برای اسکن بیش از حد بزرگ است.",
+  "desktop.chatqr.clipboard_empty": "تصویری در کلیپ‌بورد نیست. از کد یک اسکرین‌شات کپی کنید و دوباره تلاش کنید.",
+  "desktop.chatqr.hint": "روی همین رایانه خوانده می‌شود. چیزی بارگذاری نمی‌شود."
+}

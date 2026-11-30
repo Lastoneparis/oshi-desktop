@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "סריקת קוד QR",
+  "desktop.chatqr.title": "סריקת קוד QR",
+  "desktop.chatqr.from_image": "בחירת תמונה",
+  "desktop.chatqr.from_clipboard": "הדבקה מהלוח",
+  "desktop.chatqr.camera": "שימוש במצלמה",
+  "desktop.chatqr.camera_hint": "הציגו את קוד ה-QR מול המצלמה.",
+  "desktop.chatqr.auto_send": "שליחה אוטומטית",
+  "desktop.chatqr.auto_send.detail": "כל קוד שנקרא נשלח מיד לשיחה הזו. כבוי: הוא נכנס לתיבת ההודעה כדי שתוכלו לבדוק אותו קודם.",
+  "desktop.chatqr.added": "נוסף לתיבת ההודעה",
+  "desktop.chatqr.added_count": "נוספו לתיבת ההודעה: %d",
+  "desktop.chatqr.sent": "נשלח",
+  "desktop.chatqr.sent_count": "קודים שנשלחו: %d",
+  "desktop.chatqr.not_sent_count": "לא נשלחו: %d",
+  "desktop.chatqr.already_sent": "כבר נשלח",
+  "desktop.chatqr.none_found": "לא נמצא קוד QR בתמונה הזו.",
+  "desktop.chatqr.unreadable": "הקובץ הזה אינו תמונה ש-OSHI יכולה לקרוא.",
+  "desktop.chatqr.too_large": "התמונה הזו גדולה מדי לסריקה.",
+  "desktop.chatqr.clipboard_empty": "אין תמונה בלוח. העתיקו צילום מסך של הקוד ונסו שוב.",
+  "desktop.chatqr.hint": "נקרא במחשב הזה. שום דבר לא מועלה."
+}

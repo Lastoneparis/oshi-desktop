@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Scanează cod QR",
+  "desktop.chatqr.title": "Scanează un cod QR",
+  "desktop.chatqr.from_image": "Alege o imagine",
+  "desktop.chatqr.from_clipboard": "Lipește din clipboard",
+  "desktop.chatqr.camera": "Folosește camera",
+  "desktop.chatqr.camera_hint": "Ține codul QR în fața camerei.",
+  "desktop.chatqr.auto_send": "Trimite automat",
+  "desktop.chatqr.auto_send.detail": "Fiecare cod citit este trimis imediat în această conversație. Dezactivat: ajunge în caseta de mesaj ca să îl verifici mai întâi.",
+  "desktop.chatqr.added": "Adăugat în caseta de mesaj",
+  "desktop.chatqr.added_count": "Adăugate în caseta de mesaj: %d",
+  "desktop.chatqr.sent": "Trimis",
+  "desktop.chatqr.sent_count": "Coduri trimise: %d",
+  "desktop.chatqr.not_sent_count": "Netrimise: %d",
+  "desktop.chatqr.already_sent": "Deja trimis",
+  "desktop.chatqr.none_found": "Nu s-a găsit niciun cod QR în această imagine.",
+  "desktop.chatqr.unreadable": "Acest fișier nu este o imagine pe care OSHI o poate citi.",
+  "desktop.chatqr.too_large": "Această imagine este prea mare pentru a fi scanată.",
+  "desktop.chatqr.clipboard_empty": "Nu există nicio imagine în clipboard. Copiază o captură de ecran a codului, apoi încearcă din nou.",
+  "desktop.chatqr.hint": "Citit pe acest computer. Nu se încarcă nimic."
+}

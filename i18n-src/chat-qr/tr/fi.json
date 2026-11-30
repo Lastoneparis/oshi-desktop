@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Skannaa QR-koodi",
+  "desktop.chatqr.title": "Skannaa QR-koodi",
+  "desktop.chatqr.from_image": "Valitse kuva",
+  "desktop.chatqr.from_clipboard": "Liitä leikepöydältä",
+  "desktop.chatqr.camera": "Käytä kameraa",
+  "desktop.chatqr.camera_hint": "Pidä QR-koodia kameran edessä.",
+  "desktop.chatqr.auto_send": "Lähetä automaattisesti",
+  "desktop.chatqr.auto_send.detail": "Jokainen luettu koodi lähetetään heti tähän keskusteluun. Pois: se menee viestikenttään, jotta voit tarkistaa sen ensin.",
+  "desktop.chatqr.added": "Lisätty viestikenttään",
+  "desktop.chatqr.added_count": "Lisätty viestikenttään: %d",
+  "desktop.chatqr.sent": "Lähetetty",
+  "desktop.chatqr.sent_count": "Lähetettyjä koodeja: %d",
+  "desktop.chatqr.not_sent_count": "Lähettämättä: %d",
+  "desktop.chatqr.already_sent": "Jo lähetetty",
+  "desktop.chatqr.none_found": "Tästä kuvasta ei löytynyt QR-koodia.",
+  "desktop.chatqr.unreadable": "Tämä tiedosto ei ole kuva, jota OSHI pystyy lukemaan.",
+  "desktop.chatqr.too_large": "Tämä kuva on liian suuri skannattavaksi.",
+  "desktop.chatqr.clipboard_empty": "Leikepöydällä ei ole kuvaa. Kopioi kuvakaappaus koodista ja yritä uudelleen.",
+  "desktop.chatqr.hint": "Luetaan tällä tietokoneella. Mitään ei ladata verkkoon."
+}

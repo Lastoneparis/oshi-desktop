@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "QR-kód beolvasása",
+  "desktop.chatqr.title": "QR-kód beolvasása",
+  "desktop.chatqr.from_image": "Kép kiválasztása",
+  "desktop.chatqr.from_clipboard": "Beillesztés a vágólapról",
+  "desktop.chatqr.camera": "Kamera használata",
+  "desktop.chatqr.camera_hint": "Tartsa a QR-kódot a kamera elé.",
+  "desktop.chatqr.auto_send": "Automatikus küldés",
+  "desktop.chatqr.auto_send.detail": "Minden beolvasott kód azonnal elküldésre kerül ebbe a beszélgetésbe. Kikapcsolva: az üzenetmezőbe kerül, hogy előbb ellenőrizhesse.",
+  "desktop.chatqr.added": "Hozzáadva az üzenetmezőhöz",
+  "desktop.chatqr.added_count": "Hozzáadva az üzenetmezőhöz: %d",
+  "desktop.chatqr.sent": "Elküldve",
+  "desktop.chatqr.sent_count": "Elküldött kódok: %d",
+  "desktop.chatqr.not_sent_count": "Nem elküldve: %d",
+  "desktop.chatqr.already_sent": "Már elküldve",
+  "desktop.chatqr.none_found": "Ezen a képen nem található QR-kód.",
+  "desktop.chatqr.unreadable": "Ez a fájl nem olyan kép, amelyet az OSHI be tud olvasni.",
+  "desktop.chatqr.too_large": "Ez a kép túl nagy a beolvasáshoz.",
+  "desktop.chatqr.clipboard_empty": "Nincs kép a vágólapon. Másoljon ki egy képernyőképet a kódról, majd próbálja újra.",
+  "desktop.chatqr.hint": "Ezen a számítógépen olvassuk be. Semmi sem kerül feltöltésre."
+}

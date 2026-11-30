@@ -1,0 +1,21 @@
+{
+  "desktop.chatqr.tile": "Σάρωση κωδικού QR",
+  "desktop.chatqr.title": "Σάρωση κωδικού QR",
+  "desktop.chatqr.from_image": "Επιλογή εικόνας",
+  "desktop.chatqr.from_clipboard": "Επικόλληση από το πρόχειρο",
+  "desktop.chatqr.camera": "Χρήση κάμερας",
+  "desktop.chatqr.camera_hint": "Κρατήστε τον κωδικό QR μπροστά στην κάμερα.",
+  "desktop.chatqr.auto_send": "Αυτόματη αποστολή",
+  "desktop.chatqr.auto_send.detail": "Κάθε κωδικός που διαβάζεται στέλνεται αμέσως σε αυτή τη συνομιλία. Ανενεργό: μπαίνει στο πλαίσιο μηνύματος για να τον ελέγξετε πρώτα.",
+  "desktop.chatqr.added": "Προστέθηκε στο πλαίσιο μηνύματος",
+  "desktop.chatqr.added_count": "Προστέθηκαν στο πλαίσιο μηνύματος: %d",
+  "desktop.chatqr.sent": "Στάλθηκε",
+  "desktop.chatqr.sent_count": "Κωδικοί που στάλθηκαν: %d",
+  "desktop.chatqr.not_sent_count": "Δεν στάλθηκαν: %d",
+  "desktop.chatqr.already_sent": "Έχει ήδη σταλεί",
+  "desktop.chatqr.none_found": "Δεν βρέθηκε κωδικός QR σε αυτή την εικόνα.",
+  "desktop.chatqr.unreadable": "Αυτό το αρχείο δεν είναι εικόνα που μπορεί να διαβάσει το OSHI.",
+  "desktop.chatqr.too_large": "Αυτή η εικόνα είναι πολύ μεγάλη για σάρωση.",
+  "desktop.chatqr.clipboard_empty": "Δεν υπάρχει εικόνα στο πρόχειρο. Αντιγράψτε ένα στιγμιότυπο οθόνης του κωδικού και δοκιμάστε ξανά.",
+  "desktop.chatqr.hint": "Διαβάζεται σε αυτόν τον υπολογιστή. Τίποτα δεν ανεβαίνει."
+}
