@@ -1104,13 +1104,25 @@ class OshiClient(
         if (withMesh) mesh.start()
     }
 
-    /** One receive tick — the body the poll schedule above runs. */
-    private fun pollBody() {
+    /** One receive tick — the body the poll schedule above runs (internal: tests drive it). */
+    internal fun pollBody() {
         PollGuard.run(log) {
             router.refreshConfig()
             // Re-checked hourly, not once per process: the pool drains while we run, and
             // whether THIS install may refill the account bundle can change (DeviceMailbox).
-            if (config.isEnabledCached() && (!published || System.currentTimeMillis() - publishedAt > REPUBLISH_CHECK_MS)) {
+            // __UNBOUND_ACCOUNT_2026_11_30__ Two ways the hourly re-check pinned an install that
+            // could not be reached (production 30/11): (1) the device mailbox saw the server say
+            // "no key is bound for this account" — the publish that binds it must run on the NEXT
+            // tick, not in an hour (once per observation, at most every UNBOUND_RETRY_MS); (2) the
+            // ownership check got no answer from the server — that is not a "no", ask again in minutes.
+            val nowMs = System.currentTimeMillis()
+            if (published && nowMs - unboundRetryAt >= UNBOUND_RETRY_MS && deviceMailbox.takeUnboundSignal()) {
+                unboundRetryAt = nowMs
+                published = false
+                log("client: the server has no key bound for this account — re-running the prekey publish now")
+            }
+            val recheckMs = if (deviceMailbox.accountVerdictUnsure) UNSURE_RECHECK_MS else REPUBLISH_CHECK_MS
+            if (config.isEnabledCached() && (!published || nowMs - publishedAt > recheckMs)) {
                 val wasPublished = published
                 published = router.publishBundleIfNeeded()
                 if (published) publishedAt = System.currentTimeMillis()
@@ -1178,6 +1190,7 @@ class OshiClient(
 
     @Volatile private var published = false
     @Volatile private var publishedAt = 0L
+    @Volatile private var unboundRetryAt = 0L
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
@@ -6465,6 +6478,10 @@ class OshiClient(
 
         /** How often the poll loop re-asks whether the ACCOUNT bundle needs a refill. */
         const val REPUBLISH_CHECK_MS = 60 * 60 * 1000L
+        /** __UNBOUND_ACCOUNT_2026_11_30__ the ownership check got NO answer: ask again this soon. */
+        const val UNSURE_RECHECK_MS = 3 * 60 * 1000L
+        /** __UNBOUND_ACCOUNT_2026_11_30__ at most one forced re-publish per this interval. */
+        const val UNBOUND_RETRY_MS = 30 * 1000L
         /** __GROUP_RESEND_2026_11_25__ two successful pulls this far apart = we were offline in between. */
         const val RESEND_OFFLINE_GAP_MS = 60_000L
 

@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "Ez a fiók még nincs regisztrálva a szerveren. Az OSHI automatikusan javítja; az üzenetek hamarosan újra működnek.",
+  "desktop.devices.mailbox.errorDetail": "A szerver válasza: %@"
+}

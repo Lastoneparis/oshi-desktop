@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "هذا الحساب غير مسجّل على الخادم بعد. يعمل OSHI على إصلاح ذلك تلقائيًا؛ ستعود الرسائل بعد لحظات.",
+  "desktop.devices.mailbox.errorDetail": "ردّ الخادم: %@"
+}

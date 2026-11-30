@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "Dieses Konto ist noch nicht auf dem Server registriert. OSHI behebt das automatisch; Nachrichten funktionieren gleich wieder.",
+  "desktop.devices.mailbox.errorDetail": "Antwort des Servers: %@"
+}

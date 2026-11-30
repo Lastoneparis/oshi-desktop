@@ -41,7 +41,6 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import java.net.URI
-import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -385,7 +384,7 @@ private fun MailListRow(message: MailClient.MailSummary, openedBody: String?, se
                 )
                 if (env?.hasImages == true) GlyphIcon(Glyph.IMAGE, Ink.soft, 13.dp)
                 if (env?.hasAttachments == true) ToolIcon(ToolGlyph.ATTACH, Ink.soft, 13.dp)
-                Text(listDate(message.receivedAt), style = ToolType.caption, color = if (unread) OshiTheme.brand else Ink.soft, maxLines = 1)
+                Text(listStamp(message), style = ToolType.caption, color = if (unread) OshiTheme.brand else Ink.soft, maxLines = 1)
             }
             Text(
                 env?.subject?.ifBlank { t("pc.mail.noSubject") } ?: "",
@@ -432,7 +431,7 @@ private fun MailReader(model: MailModel, open: MailModel.OpenMail, onFeedback: (
                         Text(addressOf(open.from), style = ToolType.caption, color = Ink.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(t("mail.msg.to", open.to), style = ToolType.caption, color = Ink.soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(readerDate(open.date), style = ToolType.caption, color = Ink.soft)
+                    Text(readerStamp(open), style = ToolType.caption, color = Ink.soft)
                 }
                 Hairline()
                 val linkColor = OshiTheme.brand
@@ -878,21 +877,21 @@ private fun parseInstant(raw: String): java.time.ZonedDateTime? =
         ?: runCatching { java.time.ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).withZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
         ?: runCatching { java.time.Instant.parse(raw).atZone(ZoneId.systemDefault()) }.getOrNull()
 
-/** Today → the time; this year → day and month; older → the short date. */
-internal fun listDate(raw: String, today: LocalDate = LocalDate.now()): String {
-    val z = parseInstant(raw) ?: return raw.take(10)
-    val l = locale()
-    return when {
-        z.toLocalDate() == today -> z.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(l))
-        z.year == today.year -> z.format(DateTimeFormatter.ofPattern("d MMM", l))
-        else -> z.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(l))
-    }
-}
+/** The OS clock (12 h / 24 h), read once: the JVM's format locale does not change under a running app. */
+private val osTwelveHour: Boolean by lazy { com.oshi.desktop.mail.MailDates.osUsesTwelveHour() }
 
-private fun readerDate(raw: String): String {
-    val z = parseInstant(raw) ?: return raw
-    return z.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale()))
-}
+/**
+ * __MAIL_SENT_TIME_2026_11_30__ When the mail was SENT (its `Date:`), else received:
+ * today "14:32", yesterday "Yesterday 14:32", this year "28 Nov 14:32", before "28 Nov 2025 14:32".
+ */
+private fun listStamp(message: MailClient.MailSummary): String =
+    com.oshi.desktop.mail.MailDates.listStamp(
+        message.envelope?.date, message.receivedAt, java.time.ZonedDateTime.now(), locale(), osTwelveHour,
+    ) { time -> t("desktop.mail.date.yesterday_at", time) }
+
+/** The opened mail's header: the full date and time it was sent. */
+private fun readerStamp(open: MailModel.OpenMail): String =
+    com.oshi.desktop.mail.MailDates.readerStamp(open.date, open.receivedAt, ZoneId.systemDefault(), locale(), osTwelveHour)
 
 private fun shortDate(raw: String): String? =
     parseInstant(raw)?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale()))

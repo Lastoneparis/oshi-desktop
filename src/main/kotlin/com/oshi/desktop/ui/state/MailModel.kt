@@ -83,6 +83,8 @@ class MailModel(
         val messageId: String?,
         /** __MAIL_READER_2026_11_16__ the HTML part, rendered by `MailHtml` when present. */
         val html: String? = null,
+        /** __MAIL_SENT_TIME_2026_11_30__ the server's receive time: the stamp when `date` is missing or unreadable. */
+        val receivedAt: String = "",
     ) {
         /** What the reader lists under the body: real attachments, never `cid:` parts. */
         val downloadable: List<MailMime.Attachment> get() = attachments.filterNot { it.inline }
@@ -352,6 +354,7 @@ class MailModel(
                         attachments = parsed.attachments,
                         messageId = parsed.headers["message-id"],
                         html = parsed.html,
+                        receivedAt = row.receivedAt,
                     )
                     mutate {
                         copy(

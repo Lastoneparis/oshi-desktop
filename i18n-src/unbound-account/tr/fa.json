@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "این حساب هنوز روی سرور ثبت نشده است. OSHI به‌طور خودکار آن را درست می‌کند؛ پیام‌ها به‌زودی دوباره کار می‌کنند.",
+  "desktop.devices.mailbox.errorDetail": "پاسخ سرور: %@"
+}

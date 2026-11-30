@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "이 계정은 아직 서버에 등록되지 않았습니다. OSHI가 자동으로 해결하는 중이며, 잠시 후 메시지가 다시 작동합니다.",
+  "desktop.devices.mailbox.errorDetail": "서버 응답: %@"
+}

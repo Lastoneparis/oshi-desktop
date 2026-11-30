@@ -174,14 +174,31 @@ class V2Router(
             // says whether this install is that owner; "no" is not a failure (return true: the
             // bundle that is live is valid, it is just not ours to replace).
             val policy = devices
-            if (!prekeys.hasPublished()) {
+            // __UNBOUND_ACCOUNT_2026_11_30__ The server says no signing key is bound for this
+            // account: publish whole even when this install believes it published before (a 404
+            // from /count reads as "count unavailable" below and would never republish).
+            if (!prekeys.hasPublished() || policy?.serverSaysUnbound == true) {
                 if (policy != null && !policy.mayPublishAccountBundle(null)) return true
-                return (keys.publish(OPK_TARGET) != null).also { if (it) state.setPublishedCaps(V2ConfigGate.MY_CAPS) }
+                return (keys.publish(OPK_TARGET) != null).also {
+                    if (it) { state.setPublishedCaps(V2ConfigGate.MY_CAPS); policy?.onAccountBundlePublished() }
+                }
             }
-            when (val remaining = keys.remainingCount()) {
+            when (val remaining = keys.remainingCountOrMissing()) {
                 // Count unavailable → do NOT mint. Guessing is what grew the pool; the
                 // bundle already on the server is still valid.
                 null -> true
+                // __UNBOUND_ACCOUNT_2026_11_30__ The server holds NO account bundle (erased:
+                // account deletion from another device of this identity, a server reset…). Not
+                // "unavailable": nobody can open a session to this address until one is
+                // published, so publish whole — same ownership gate as a first publish.
+                V2KeysClient.BUNDLE_MISSING -> {
+                    policy?.onAccountBundleMissing()
+                    if (policy != null && !policy.mayPublishAccountBundle(null)) return true
+                    log("prekey bundle missing on the server although published before — republishing it")
+                    (keys.publish(OPK_TARGET) != null).also {
+                        if (it) { state.setPublishedCaps(V2ConfigGate.MY_CAPS); policy?.onAccountBundlePublished() }
+                    }
+                }
                 else -> when {
                     policy != null && !policy.mayPublishAccountBundle(remaining) -> true
                     // __V2_PADDING_2026_11_09__ Caps drift (iOS `republishIfCapabilitiesDrifted`):
@@ -195,7 +212,9 @@ class V2Router(
                         }
                         true
                     }
-                    else -> (keys.publish(OPK_TARGET - remaining) != null).also { if (it) state.setPublishedCaps(V2ConfigGate.MY_CAPS) }
+                    else -> (keys.publish(OPK_TARGET - remaining) != null).also {
+                        if (it) { state.setPublishedCaps(V2ConfigGate.MY_CAPS); policy?.onAccountBundlePublished() }
+                    }
                 }
             }
         } catch (e: Exception) {

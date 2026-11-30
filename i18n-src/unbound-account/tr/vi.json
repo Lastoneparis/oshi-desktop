@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "Tài khoản này chưa được đăng ký trên máy chủ. OSHI đang tự động khắc phục; tin nhắn sẽ hoạt động lại trong giây lát.",
+  "desktop.devices.mailbox.errorDetail": "Phản hồi của máy chủ: %@"
+}

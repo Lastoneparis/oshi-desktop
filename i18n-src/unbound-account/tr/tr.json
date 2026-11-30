@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "Bu hesap henüz sunucuda kayıtlı değil. OSHI bunu otomatik olarak düzeltiyor; mesajlar birazdan yeniden çalışacak.",
+  "desktop.devices.mailbox.errorDetail": "Sunucu yanıtı: %@"
+}

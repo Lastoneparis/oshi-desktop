@@ -57,7 +57,12 @@ class DeviceMailbox(
     private val log: (String) -> Unit = {},
 ) : V2Http.DeviceRequestSigner {
 
-    enum class Status { OFF, UNREGISTERED, NEEDS_APPROVAL, BAD_APPROVAL, TOO_MANY_DEVICES, CONFLICT, REGISTERED, REMOVED, ERROR }
+    /**
+     * [UNBOUND] (__UNBOUND_ACCOUNT_2026_11_30__): the server answered the account routes with
+     * `401 {reason:"unbound-…"}` — it holds no signing key for this account, so nothing can be set
+     * up until this install publishes the account bundle (which binds it). Not a network failure.
+     */
+    enum class Status { OFF, UNREGISTERED, NEEDS_APPROVAL, BAD_APPROVAL, TOO_MANY_DEVICES, CONFLICT, REGISTERED, REMOVED, ERROR, UNBOUND }
 
     /** One row of `GET /v2/devices`. Names/platforms are NOT on the server (they come from devsync). */
     data class ServerDevice(
@@ -114,6 +119,30 @@ class DeviceMailbox(
     private var accountCheckAt = 0L
     private var accountCheckVerdict = false
     private val peerCache = ConcurrentHashMap<String, Pair<Long, List<String>>>()
+
+    /**
+     * __UNBOUND_ACCOUNT_2026_11_30__ When the server last said this account has NO bound signing
+     * key (`401 {error:"unauthorized", reason:"unbound-grace" | "unbound-identity"}` on
+     * `/v2/devices`), 0 when it has not / since a 2xx. Binding happens only on
+     * `POST /v2/keys/publish` (TOFU) and every successful account publish binds, so "unbound"
+     * means no device has published this account's bundle since bindings exist: there is no
+     * owner whose pool this install could steal, and publishing is the ONLY way out (production
+     * 30/11: an imported identity sat on "someone else holds the bundle" while the server had
+     * neither a bundle nor a binding — no send, no receive, for hours). Any other 401 reason
+     * (binding-mismatch…) is NOT this and never triggers a takeover.
+     */
+    @Volatile private var unboundSeenAt = 0L
+    /** Bumped on every unbound observation; [takeUnboundSignal] hands each one out once. */
+    private val unboundObservations = java.util.concurrent.atomic.AtomicLong(0)
+    private val unboundConsumed = java.util.concurrent.atomic.AtomicLong(0)
+
+    /**
+     * __UNBOUND_ACCOUNT_2026_11_30__ True when the last [mayPublishAccountBundle] said "no" only
+     * because `GET /v2/keys/<me>` did not answer (LiveSpk.Unknown): an absence of an answer, not a
+     * verdict, so the caller asks again in minutes rather than in an hour.
+     */
+    @Volatile var accountVerdictUnsure: Boolean = false
+        private set
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
     fun onChange(l: () -> Unit) { listeners.add(l) }
@@ -127,6 +156,45 @@ class DeviceMailbox(
     val holdsAccountBundle: Boolean get() = st.manualHolder || st.holdsAccountBundle == true
 
     val isRegistered: Boolean get() = st.registered
+
+    /** __UNBOUND_ACCOUNT_2026_11_30__ The server recently said no signing key is bound for this account. */
+    val serverSaysUnbound: Boolean get() = unboundSeenAt != 0L && clock() - unboundSeenAt < UNBOUND_TTL_MS
+
+    /**
+     * __UNBOUND_ACCOUNT_2026_11_30__ True ONCE per new unbound observation (then false until the
+     * server says it again): the poll loop uses it to re-run the account publish on its next tick
+     * instead of waiting for its hourly re-check.
+     */
+    fun takeUnboundSignal(): Boolean {
+        val seen = unboundObservations.get()
+        val done = unboundConsumed.get()
+        return seen > done && unboundConsumed.compareAndSet(done, seen) && serverSaysUnbound
+    }
+
+    /**
+     * The account bundle was just published by this install (V2Router): the server has bound the
+     * signing key, and whatever [liveAccountRaw] cached before is stale.
+     */
+    fun onAccountBundlePublished() {
+        if (unboundSeenAt != 0L) log("device mailbox: account bundle published — the server has now bound this account")
+        unboundSeenAt = 0L
+        liveCache = null
+        accountVerdictUnsure = false
+    }
+
+    /** The server just said it holds NO account bundle (`/count` 404): a cached "live" answer is stale. */
+    fun onAccountBundleMissing() { liveCache = null }
+
+    private fun noteUnauthorized(where: String, body: String) {
+        val reason = runCatching { JSONObject(body).optString("reason") }.getOrNull().orEmpty()
+        if (reason.startsWith("unbound")) {
+            if (unboundSeenAt == 0L) log("device mailbox: $where → 401 $reason — the server has no signing key bound for this account; publishing the account bundle will bind it")
+            unboundSeenAt = clock()
+            liveCache = null           // whatever was "live" before, the server now says nobody owns it
+            unboundObservations.incrementAndGet()
+        }
+        lastError = "$where HTTP 401 ${reason.ifEmpty { "unauthorized" }}"
+    }
 
     fun snapshot(): Snapshot = Snapshot(
         flagOn = flagOn,
@@ -182,7 +250,7 @@ class DeviceMailbox(
     }
 
     private fun tryRegister() {
-        val list = listDevices() ?: run { status = Status.ERROR; return }
+        val list = listDevices() ?: run { status = if (serverSaysUnbound) Status.UNBOUND else Status.ERROR; changed(); return }
         if (list.any { it.deviceId == deviceId }) { onRegistered(list, created = false); return }
         val approval = freshApproval()
         if (list.isNotEmpty() && approval == null) {
@@ -205,6 +273,7 @@ class DeviceMailbox(
             resp.code == 409 && err == "device-conflict" -> status = Status.CONFLICT
             resp.code == 409 && err == "device-mailbox-disabled" -> config.invalidate()
             resp.code == 429 -> status = Status.TOO_MANY_DEVICES
+            resp.code == 401 -> { noteUnauthorized("register", resp.body); status = if (serverSaysUnbound) Status.UNBOUND else Status.ERROR }
             else -> { status = Status.ERROR; lastError = "register HTTP ${resp.code} ${err ?: ""}".trim() }
         }
         if (!resp.isSuccess) log("device mailbox: register → HTTP ${resp.code} ${err ?: ""}")
@@ -375,7 +444,11 @@ class DeviceMailbox(
     fun listDevices(): List<ServerDevice>? {
         val resp = http.get("/v2/devices", withUserHeader = true)
         if (resp.code == 409) { onMailboxDisabled(); return null }
+        if (resp.code == 401) { noteUnauthorized("list", resp.body); return null }
         if (!resp.isSuccess) { lastError = "list HTTP ${resp.code}"; return null }
+        // __UNBOUND_ACCOUNT_2026_11_30__ a 2xx on an account-signed route: the account is bound.
+        unboundSeenAt = 0L
+        lastError = null
         return runCatching {
             val a = JSONObject(resp.body).optJSONArray("devices") ?: JSONArray()
             (0 until a.length()).map { i ->
@@ -448,7 +521,17 @@ class DeviceMailbox(
      */
     @Synchronized
     fun mayPublishAccountBundle(remaining: Int?): Boolean {
+        accountVerdictUnsure = false
         if (st.manualHolder) return true
+        // __UNBOUND_ACCOUNT_2026_11_30__ No signing key is bound for this account, so no device
+        // has published its bundle since bindings exist: nobody's pool to protect, and until
+        // someone publishes, no device route answers (401) and contacts cannot open a session.
+        if (serverSaysUnbound) {
+            log("device mailbox: the server has no bound key for this account — this install publishes the account bundle")
+            // A registered install that publishes it now holds it (it is the only bundle there is).
+            if (flagOn && st.registered && !st.removed && st.holdsAccountBundle != true) { st.holdsAccountBundle = true; save() }
+            return true
+        }
         if (flagOn && st.registered && !st.removed) {
             // §3.2: every device but the holder MUST stop publishing it once registered.
             if (st.holdsAccountBundle != true) return false
@@ -457,7 +540,7 @@ class DeviceMailbox(
             return when (liveAccount()) {
                 LiveVerdict.OURS, LiveVerdict.NONE -> true
                 LiveVerdict.FOREIGN -> { st.holdsAccountBundle = false; save(); log("device mailbox: another device now holds the account bundle — stopped publishing it"); false }
-                LiveVerdict.UNKNOWN -> false
+                LiveVerdict.UNKNOWN -> { accountVerdictUnsure = true; false }
             }
         }
         // Flag off / not registered. A desktop-generated identity: exactly today's behaviour.
@@ -504,7 +587,7 @@ class DeviceMailbox(
     private fun sharedIdentityMayPublish(remaining: Int?): Boolean {
         return when (val live = liveAccountRaw()) {
             V2KeysClient.LiveSpk.None -> true
-            V2KeysClient.LiveSpk.Unknown -> false
+            V2KeysClient.LiveSpk.Unknown -> { accountVerdictUnsure = true; false }
             is V2KeysClient.LiveSpk.Key -> {
                 if (liveAccount() == LiveVerdict.OURS) { st.takeoverSpk = null; save(); return true }
                 // Another device's generation is live. Leave it — unless its holder is gone:
@@ -613,6 +696,8 @@ class DeviceMailbox(
         const val APPROVAL_MAX_AGE_MS = 15 * 60 * 1000L
         const val ORPHAN_AFTER_MS = 24 * 3600 * 1000L
         const val REGISTER_RETRY_MS = 60 * 1000L
+        /** An unbound observation older than this no longer counts (the next list re-observes it). */
+        const val UNBOUND_TTL_MS = 10 * 60 * 1000L
         private val B64 = Base64.getEncoder()
         private fun random32() = ByteArray(32).also(SecureRandom()::nextBytes)
     }

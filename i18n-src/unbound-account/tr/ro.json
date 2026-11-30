@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "Acest cont nu este încă înregistrat pe server. OSHI rezolvă automat problema; mesajele vor funcționa din nou în curând.",
+  "desktop.devices.mailbox.errorDetail": "Răspunsul serverului: %@"
+}

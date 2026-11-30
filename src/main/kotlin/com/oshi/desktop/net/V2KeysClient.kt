@@ -216,13 +216,28 @@ class V2KeysClient(
     }
 
     /** How many one-time prekeys the server still holds for us. Refill when this gets low. */
-    fun remainingCount(): Int? {
+    fun remainingCount(): Int? = remainingCountOrMissing()?.takeIf { it >= 0 }
+
+    /**
+     * __UNBOUND_ACCOUNT_2026_11_30__ [remainingCount], but telling "the server holds NO account
+     * bundle for us" ([BUNDLE_MISSING]: the prekey server's own `404 {"error":"unknown user"}`)
+     * apart from "could not ask" (null). Production 30/11: the bundle and the binding were erased
+     * server-side after this install had published; the 404 read as "count unavailable → do not
+     * mint", and the persisted "published" flag kept the install unreachable across restarts.
+     */
+    fun remainingCountOrMissing(): Int? {
         val path = "/v2/keys/${DesktopV2Signer.encodeIdentity(identity.userKey)}/count"
         val resp = http.get(path)
+        if (resp.code == 404 && runCatching { JSONObject(resp.body).optString("error") }.getOrNull() == "unknown user") return BUNDLE_MISSING
         if (!resp.isSuccess) return null
         return runCatching { JSONObject(resp.body).optInt("remaining", 0) }.getOrNull()
     }
 
     private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
     private fun unb64(s: String) = Base64.getDecoder().decode(s)
+
+    companion object {
+        /** [remainingCountOrMissing]: the server holds no account bundle for this identity. */
+        const val BUNDLE_MISSING = -1
+    }
 }

@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "Tätä tiliä ei ole vielä rekisteröity palvelimelle. OSHI korjaa tämän automaattisesti; viestit toimivat taas hetken kuluttua.",
+  "desktop.devices.mailbox.errorDetail": "Palvelimen vastaus: %@"
+}

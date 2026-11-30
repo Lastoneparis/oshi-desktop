@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "यह खाता अभी सर्वर पर पंजीकृत नहीं है। OSHI इसे अपने-आप ठीक कर रहा है; संदेश कुछ ही देर में फिर से चलने लगेंगे।",
+  "desktop.devices.mailbox.errorDetail": "सर्वर का जवाब: %@"
+}

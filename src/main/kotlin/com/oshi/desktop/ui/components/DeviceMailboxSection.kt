@@ -95,10 +95,19 @@ fun DeviceMailboxSection(mailbox: DeviceMailbox) {
                     DeviceMailbox.Status.REMOVED -> t("desktop.devices.mailbox.removed.body")
                     DeviceMailbox.Status.ERROR -> t("desktop.devices.mailbox.error")
                     DeviceMailbox.Status.UNREGISTERED -> t("desktop.devices.mailbox.unregistered")
+                    // __UNBOUND_ACCOUNT_2026_11_30__ a 401 "unbound" is not "can't reach the server".
+                    DeviceMailbox.Status.UNBOUND -> t("desktop.devices.mailbox.unbound")
                 },
                 style = OshiTheme.typography.bodyMedium,
                 color = Ink.strong,
             )
+            // __UNBOUND_ACCOUNT_2026_11_30__ the server's actual answer, small, so a support
+            // screenshot says WHICH failure it was instead of one sentence for all of them.
+            val detail = s.lastError
+            if (s.status == DeviceMailbox.Status.ERROR && !detail.isNullOrBlank()) {
+                Spacer(Modifier.height(OshiTheme.xs))
+                Text(t("desktop.devices.mailbox.errorDetail", detail), style = OshiTheme.typography.bodySmall, color = Ink.soft)
+            }
         }
         if (s.active && s.devices.isNotEmpty()) {
             val fmt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, java.util.Locale.forLanguageTag(com.oshi.desktop.i18n.Strings.activeTag))

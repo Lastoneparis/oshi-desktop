@@ -1,0 +1,4 @@
+{
+  "desktop.devices.mailbox.unbound": "此帳號尚未在伺服器上註冊。OSHI 正在自動修復，訊息稍後即可恢復。",
+  "desktop.devices.mailbox.errorDetail": "伺服器回應：%@"
+}
