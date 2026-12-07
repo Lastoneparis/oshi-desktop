@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "com.oshi.desktop"
-version = "1.6.9"
+version = "1.6.10"
 
 /**
  * Where the two shipped trees live.

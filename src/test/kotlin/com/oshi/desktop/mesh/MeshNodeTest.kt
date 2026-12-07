@@ -29,7 +29,7 @@ class MeshNodeTest {
     }
 
     private fun node(name: String, key: String): MeshNode =
-        MeshNode(key, name, log = {}).also { nodes.add(it); it.start(enableDiscovery = false) }
+        TestMeshKeys.node(key, name).also { nodes.add(it); it.start(enableDiscovery = false) }
 
     /** Both directions of the handshake, and the peer lists that result from it. */
     @Test
@@ -354,9 +354,10 @@ class MeshNodeTest {
     }
 
     companion object {
-        // Realistic shapes: standard base64 with padding, exactly what a real address is.
-        private const val KEY_A = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE="
-        private const val KEY_B = "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI="
-        private const val KEY_C = "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M="
+        // Real X25519 identities (standard base64, padded — what a real address is): a
+        // peer is bound only once it proves it holds the private half.
+        private val KEY_A = TestMeshKeys.newKey()
+        private val KEY_B = TestMeshKeys.newKey()
+        private val KEY_C = TestMeshKeys.newKey()
     }
 }

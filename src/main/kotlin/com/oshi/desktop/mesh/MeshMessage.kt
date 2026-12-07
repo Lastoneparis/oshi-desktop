@@ -57,6 +57,12 @@ data class MeshMessage(
     val seenBy: List<String>,
     /** "ios" | "android" | "desktop" — see [MeshIdentity.PLATFORM] for why not "ios". */
     val platform: String,
+    /**
+     * __MESH_LINK_BINDING_2026_12_07__ Optional, MESH_ACK only: the end-to-end ACK MAC
+     * ([MeshLinkAuth.ackMac]). ADDITIVE — emitted only when set, after the eleven required
+     * keys; every shipped decoder ignores an unknown key. Carried unchanged by relays.
+     */
+    val am: String? = null,
 ) {
 
     /**
@@ -84,6 +90,7 @@ data class MeshMessage(
         }
         append("],")
         str("platform", platform)
+        am?.let { append(','); str("am", it) }
         append('}')
     }.toByteArray(Charsets.UTF_8)
 
@@ -142,6 +149,7 @@ data class MeshMessage(
                 maxHops = o.getInt("maxHops"),
                 seenBy = seen,
                 platform = o.getString("platform"),
+                am = if (o.has("am") && !o.isNull("am")) o.optString("am").takeIf { it.isNotEmpty() } else null,
             )
         } catch (_: Exception) {
             null

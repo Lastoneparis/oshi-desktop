@@ -47,8 +47,8 @@ class MdnsDiscoveryTest {
         }
         assumeTrue(reason ?: "", reason == null)
 
-        val a = MeshNode(key("desktop-A"), "Node A", log = {}).also { nodes.add(it) }
-        val b = MeshNode(key("desktop-B"), "Node B", log = {}).also { nodes.add(it) }
+        val a = TestMeshKeys.node(TestMeshKeys.newKey(), "Node A").also { nodes.add(it) }
+        val b = TestMeshKeys.node(TestMeshKeys.newKey(), "Node B").also { nodes.add(it) }
         a.start(enableDiscovery = true)
         b.start(enableDiscovery = true)
 

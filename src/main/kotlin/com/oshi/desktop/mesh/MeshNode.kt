@@ -53,6 +53,16 @@ class MeshNode(
     val myPublicKey: String,
     val myDisplayName: String,
     private val log: (String) -> Unit = { println(it) },
+    /**
+     * __MESH_IDENTITY_BINDING_2026_12_07__ Raw X25519 DH between THIS identity's private
+     * key and a peer's base64 public key, or null when this node has no identity (the
+     * dev CLI). It answers PEER_CHALLENGE and verifies PEER_CHALLENGE_RESPONSE — the same
+     * proof the phones use ([MeshPeerAuthTag]). Without it nothing can be verified and
+     * every peer is at best a flagged legacy binding.
+     */
+    private val sharedSecret: ((peerPublicKey: String) -> ByteArray?)? = null,
+    /** How long an unanswered claim waits before rule R4 settles it. Tests shorten it. */
+    legacyGraceMs: Long = MeshIdentityBindings.LEGACY_GRACE_MS,
 ) {
 
     data class Peer(
@@ -83,7 +93,9 @@ class MeshNode(
          */
         val weDialled: Boolean,
     ) {
+        /** The key this connection is BOUND to (proved, or flagged legacy) — never a mere claim. */
         @Volatile var peerKey: String? = null
+        @Volatile var sentIdentity = false
     }
 
     private val running = AtomicBoolean(false)
@@ -91,8 +103,28 @@ class MeshNode(
     private var mdns: MdnsService? = null
     private var timers: ScheduledExecutorService? = null
 
-    /** peer public key → live connection. */
+    /**
+     * peer public key → live connection. __MESH_IDENTITY_BINDING_2026_12_07__ Written ONLY
+     * by [applyBinding]: an IDENTITY_EXCHANGE (or the key we dialled from an mDNS record)
+     * is a PENDING claim in [bindings] until the peer answers the DH challenge on that
+     * same connection. Before this, any device on the LAN could announce a contact's key,
+     * take its slot here and its route, and be handed the messages we carry for it.
+     */
     private val connections = ConcurrentHashMap<String, Conn>()
+
+    private val verifiedKeys = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    /** __MESH_LINK_BINDING_2026_12_07__ Keys that have EVER answered with a valid tag2 here. */
+    private val endpointBoundKeys = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val bindings = MeshIdentityBindings<Conn>(
+        normalize = { MeshProtocol.normalizeKey(it) },
+        everVerified = { it in verifiedKeys },
+        recordVerified = { verifiedKeys.add(it) },
+        newNonce = { ByteArray(MeshPeerAuthTag.NONCE_LENGTH).also { java.security.SecureRandom().nextBytes(it) } },
+        everEndpointBound = { it in endpointBoundKeys },
+        recordEndpointBound = { endpointBoundKeys.add(it) },
+        legacyGraceMs = legacyGraceMs,
+    )
+    private val graceMs = legacyGraceMs
     private val sentIdentityTo = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val routingTable = ConcurrentHashMap<String, RouteInfo>()
 
@@ -128,6 +160,14 @@ class MeshNode(
 
     var onMessage: (MeshMessage) -> Unit = {}
     var onPeersChanged: (List<Peer>) -> Unit = {}
+
+    /**
+     * __MESH_LINK_BINDING_2026_12_07__ (Part A) A MESH_ACK addressed to us whose "am"
+     * VERIFIED for the key that sent it: (message id, acker key). The ONLY mesh signal
+     * that may mark a message delivered. An ACK without "am", or with a wrong one, never
+     * reaches this callback.
+     */
+    var onDeliveryAck: (messageId: String, ackerPublicKey: String) -> Unit = { _, _ -> }
 
     var listenPort: Int = 0
         private set
@@ -254,6 +294,7 @@ class MeshNode(
         serverSocket = null
         for (c in connections.values.concurrentSnapshot()) closeQuietly(c)
         connections.clear(); peers.clear(); routingTable.clear(); sentIdentityTo.clear()
+        bindings.clear()
         seenMessageIds.clear()
     }
 
@@ -315,7 +356,7 @@ class MeshNode(
      * an inbound connection that lands mid-sequence ends it.
      */
     private fun dialKnownAddresses(pk: String) {
-        if (findConn(pk) != null) return
+        if (findConn(pk) != null || bindings.pendingConnections(pk).isNotEmpty()) return
         if (!connecting.add(pk)) return
         Thread({
             try {
@@ -327,7 +368,7 @@ class MeshNode(
                 // whole time.
                 val tried = HashSet<Pair<String, Int>>()
                 while (true) {
-                    if (findConn(pk) != null) return@Thread
+                    if (findConn(pk) != null || bindings.pendingConnections(pk).isNotEmpty()) return@Thread
                     val next = peerAddresses[pk]
                         ?.let { synchronized(it) { it.toList() } }
                         .orEmpty()
@@ -351,7 +392,7 @@ class MeshNode(
     }
 
     fun connectToPeer(host: String, port: Int, expectedKey: String?) {
-        if (expectedKey != null && findConn(expectedKey) != null) return
+        if (expectedKey != null && (findConn(expectedKey) != null || bindings.pendingConnections(expectedKey).isNotEmpty())) return
         val dialKey = expectedKey ?: "$host:$port"
         if (!connecting.add(dialKey)) return
         Thread({
@@ -372,15 +413,13 @@ class MeshNode(
         socket.tcpNoDelay = true
         val conn = Conn(socket, DataOutputStream(socket.getOutputStream()), weDialled = expectedKey != null)
         if (expectedKey != null) {
-            conn.peerKey = expectedKey
-            connections[expectedKey] = conn
-            // We dialled, so the key was known before the socket existed.
-            flushCustodyTo(expectedKey, conn)
             // We dialled, so we speak first — identity, then the 2-hop gossip announce,
             // in that order. Both platforms do exactly this on connect.
-            sentIdentityTo.add(expectedKey)
+            conn.sentIdentity = true
             send(conn, identityMessage())
             send(conn, announceMessage(myPublicKey, myDisplayName, MeshProtocol.PLATFORM, 0, MeshProtocol.ANNOUNCE_TTL))
+            // The key came from an mDNS record anyone can publish: a CLAIM, not a binding.
+            claim(conn, expectedKey, peers[expectedKey]?.displayName ?: "", peers[expectedKey]?.platform ?: "")
         }
         Thread({ readLoop(conn) }, "oshi-mesh-rx").apply { isDaemon = true }.start()
     }
@@ -411,6 +450,7 @@ class MeshNode(
     private fun cleanup(conn: Conn) {
         val key = conn.peerKey
         closeQuietly(conn)
+        bindings.removeConnection(conn)
         if (key != null && connections[key] === conn) {
             connections.remove(key)
             sentIdentityTo.remove(key)
@@ -431,9 +471,20 @@ class MeshNode(
     // ------------------------------------------------------------------ receive
 
     private fun dispatch(msg: MeshMessage, conn: Conn) {
+        if (msg.type in BINDING_CONTROL_TYPES && !bindings.allowControlFrame(conn, System.currentTimeMillis())) {
+            log("mesh: ${msg.type} over the per-connection budget — dropped")
+            return
+        }
         when (msg.type) {
             MeshProtocol.TYPE_IDENTITY_EXCHANGE -> handleIdentityExchange(msg, conn)
             MeshProtocol.TYPE_IDENTITY_ANNOUNCE -> handleIdentityAnnounce(msg, conn)
+            // __MESH_IDENTITY_BINDING_2026_12_07__ The phones' proof of possession (same wire
+            // as OSHI/CrossPlatformMesh.swift and Android CrossPlatformMesh.kt). Desktop
+            // ≤ 1.6.9 fed these into the content pipeline below and never answered.
+            TYPE_PEER_CHALLENGE -> handlePeerChallenge(msg, conn)
+            TYPE_PEER_CHALLENGE_RESPONSE -> handlePeerChallengeResponse(msg, conn)
+            // __MESH_LINK_BINDING_2026_12_07__ Part A. Not for us → relayed like content.
+            TYPE_MESH_ACK -> handleDeliveryAck(msg, conn)
             // Everything else is content. NOTE the deliberate absence of a type allow-list:
             // Android routes GROUP_UPDATE/GROUP_MESSAGE/PUBLIC_GROUP_AD through its content
             // pipeline and iOS's switch does not name them at all (CrossPlatformMesh.swift
@@ -441,64 +492,280 @@ class MeshNode(
             // other's traffic. Dedup, learn the route, deliver or relay; let the layer
             // above decide what a type means. PLAN.md §4.8: an unknown value degrades, it
             // does not throw.
-            else -> handleContentMessage(msg)
+            else -> handleContentMessage(msg, conn)
         }
     }
 
     private fun handleIdentityExchange(msg: MeshMessage, conn: Conn) {
         val key = msg.senderPublicKey
         if (key.isEmpty()) { log("mesh: IDENTITY_EXCHANGE with empty key — ignored"); return }
+        if (MeshProtocol.normalizeKey(key) == MeshProtocol.normalizeKey(myPublicKey)) return
+        // R5: an identity speaks for THIS link; a relayed copy binds nothing.
+        if (msg.hopCount > 0) { log("mesh: relayed IDENTITY_EXCHANGE (hops=${msg.hopCount}) — ignored"); return }
+        log("mesh: identity claim ${msg.senderName} (${msg.platform}) ${key.take(12)}… — challenging")
+
+        // Reply exactly once per connection. Without the guard the two sides ping identities
+        // at each other forever. Per CONNECTION, not per claimed key: keyed by key, a stranger
+        // claiming a contact's key first made us stay silent on the contact's own link.
+        if (!conn.sentIdentity) { conn.sentIdentity = true; send(conn, identityMessage()) }
+        send(conn, announceMessage(myPublicKey, myDisplayName, MeshProtocol.PLATFORM, 0, MeshProtocol.ANNOUNCE_TTL))
+
+        // __MESH_IDENTITY_BINDING_2026_12_07__ (R1) This used to register the connection,
+        // the one-hop route and the peer, and flush custody, straight from the claim.
+        claim(conn, key, msg.senderName, msg.platform)
+    }
+
+    private fun claim(conn: Conn, key: String, name: String, platform: String) {
+        when (val r = bindings.claim(conn, key, name, platform, System.currentTimeMillis())) {
+            is MeshIdentityBindings.ClaimResult.Challenge -> {
+                send(conn, challengeMessage(key, r.nonce))
+                settleLater()
+            }
+            is MeshIdentityBindings.ClaimResult.Ignored -> log("mesh: identity claim ${key.take(12)}… ignored: ${r.reason}")
+            MeshIdentityBindings.ClaimResult.AlreadyBound, MeshIdentityBindings.ClaimResult.AlreadyPending -> Unit
+        }
+    }
+
+    private fun settleLater() {
+        val t = timers
+        if (t != null) {
+            try {
+                t.schedule(Runnable {
+                    try { settleBindings() } catch (e: Exception) { log("mesh: settle: ${e.message}") }
+                }, graceMs + 250, TimeUnit.MILLISECONDS)
+            } catch (_: Exception) {}
+        }
+    }
+
+    /** R4: legacy (flagged) binding for a peer that cannot answer, else drop the connection. */
+    internal fun settleBindings(now: Long = System.currentTimeMillis()) {
+        for (e in bindings.expire(now)) {
+            when (e) {
+                is MeshIdentityBindings.Expiry.Legacy -> {
+                    log("mesh: ${e.binding.key.take(12)}… never answered the challenge — LEGACY UNVERIFIED binding (old build)")
+                    applyBinding(e.binding, null, null)
+                }
+                is MeshIdentityBindings.Expiry.Unproven -> {
+                    log("mesh: dropping connection claiming ${e.key.take(12)}…: ${e.reason}")
+                    cleanup(e.conn)
+                }
+            }
+        }
+    }
+
+    /** A peer challenged us: HMAC(DH(our private, their public), nonce), on this link only. */
+    private fun handlePeerChallenge(msg: MeshMessage, conn: Conn) {
+        if (msg.hopCount > 0) return
+        if (msg.recipientPublicKey.isNotEmpty() && !MeshProtocol.isForUs(msg.recipientPublicKey, myPublicKey)) return
+        val boundKey = conn.peerKey
+        if (boundKey != null && MeshProtocol.normalizeKey(boundKey) != MeshProtocol.normalizeKey(msg.senderPublicKey)) return
+        val dh = sharedSecret ?: return
+        try {
+            val nonce = java.util.Base64.getDecoder().decode(JSONObject(msg.payload).getString("nonce"))
+            if (nonce.size != MeshPeerAuthTag.NONCE_LENGTH) return
+            val secret = dh(msg.senderPublicKey) ?: return
+            val tag = MeshPeerAuthTag.tag(secret, nonce)
+            val payload = JSONObject().put("nonce", b64(nonce)).put("tag", b64(tag))
+            // __MESH_LINK_BINDING_2026_12_07__ Part B: bind the answer to THIS socket as we
+            // see it. A relay in the middle sees a different socket on each side.
+            val local = MeshLinkAuth.endpoint(conn.socket.localAddress, conn.socket.localPort)
+            val remote = MeshLinkAuth.endpoint(conn.socket.inetAddress, conn.socket.port)
+            if (local != null && remote != null) {
+                payload.put("tag2", MeshLinkAuth.tag2(secret, nonce, msg.senderPublicKey, myPublicKey, local, remote))
+            }
+            send(conn, controlMessage(TYPE_PEER_CHALLENGE_RESPONSE, msg.senderPublicKey, payload.toString()))
+        } catch (e: Exception) {
+            log("mesh: cannot answer challenge: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** A peer answered OUR challenge on this connection: bind on a valid tag (R1/R2). */
+    private fun handlePeerChallengeResponse(msg: MeshMessage, conn: Conn) {
+        if (msg.hopCount > 0) return
+        try {
+            val o = JSONObject(msg.payload)
+            val nonce = java.util.Base64.getDecoder().decode(o.getString("nonce"))
+            val tag = java.util.Base64.getDecoder().decode(o.getString("tag"))
+            val tag2 = o.optString("tag2", "").takeIf { it.isNotEmpty() }
+            val r = bindings.prove(
+                conn, msg.senderPublicKey, nonce,
+                tagValid = { claimed ->
+                    val secret = sharedSecret?.invoke(claimed)
+                    secret != null && MeshPeerAuthTag.verify(tag, secret, nonce)
+                },
+                // __MESH_LINK_BINDING_2026_12_07__ Part B, checked with OUR view swapped.
+                tag2 = { claimed ->
+                    if (tag2 == null) MeshIdentityBindings.Tag2.ABSENT
+                    else {
+                        val secret = sharedSecret?.invoke(claimed)
+                        val local = MeshLinkAuth.endpoint(conn.socket.localAddress, conn.socket.localPort)
+                        val remote = MeshLinkAuth.endpoint(conn.socket.inetAddress, conn.socket.port)
+                        if (secret != null && local != null && remote != null &&
+                            MeshLinkAuth.verifyTag2(tag2, secret, nonce, myPublicKey, claimed, local, remote)
+                        ) MeshIdentityBindings.Tag2.VALID else MeshIdentityBindings.Tag2.INVALID
+                    }
+                },
+            )
+            when (r) {
+                is MeshIdentityBindings.ProofResult.Verified -> {
+                    if (r.binding.trust == MeshIdentityBindings.Trust.VERIFIED_UNBOUND) {
+                        log("mesh: WARNING ${msg.senderPublicKey.take(12)}… proved its key but NOT this link " +
+                            "(tag2 ${if (tag2 == null) "absent after an earlier bound proof" else "invalid"}: NAT/VPN or a RELAY) — " +
+                            "VERIFIED-UNBOUND; its ACKs count only with a valid end-to-end MAC")
+                    }
+                    applyBinding(r.binding, r.displaced, r.displacedTrust)
+                }
+                is MeshIdentityBindings.ProofResult.Rejected -> log("mesh: proof from ${msg.senderPublicKey.take(12)}… rejected: ${r.reason}")
+            }
+        } catch (e: Exception) {
+            log("mesh: bad challenge response: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** The only place a key becomes a send target / route / custody recipient. */
+    private fun applyBinding(
+        binding: MeshIdentityBindings.Binding<Conn>,
+        displaced: Conn?,
+        displacedTrust: MeshIdentityBindings.Trust?,
+    ) {
+        val conn = binding.conn
+        val key = binding.key
+        val want = MeshProtocol.normalizeKey(key)
+        connections.keys.filter { MeshProtocol.normalizeKey(it) == want && it != key }.forEach { connections.remove(it) }
+        displaced?.peerKey = null
         conn.peerKey = key
         connections[key] = conn
         routingTable[key] = RouteInfo(key, 1, System.currentTimeMillis())
-        // __DESKTOP_MESH_CUSTODY_2026_10_29__ A peer we now have a key for is a peer we can
-        // hand held messages to. Hooked HERE rather than at socket-accept because custody is
-        // addressed by identity, and until the identity exchange we do not have one.
-        flushCustodyTo(key, conn)
         // `conn.socket.port` IS THE PEER'S LISTEN PORT ONLY WHEN WE DIALLED.
         //
         // On a socket we ACCEPTED it is the remote end's EPHEMERAL SOURCE port — the port
         // their kernel picked for the outgoing connection — not the port they listen on.
-        // Recording it published a number nobody can dial: it usually sits a couple above
-        // their real listen port (a node bound to 62739 dials out from 62741), which is
-        // exactly why it reads as plausible.
-        //
-        // It also OVERWROTE the good value. mDNS carries the real listen port in the SRV
-        // record, and whichever of the two landed last won — a race macOS and Linux lost
-        // harmlessly and Windows lost visibly, so `MdnsDiscoveryTest` went red on one CI
-        // leg over a defect that was on all three.
-        //
-        // The identity-exchange payload has no port field on ANY platform (Android's
-        // `CrossPlatformMesh.sendIdentity` sends `publicKey`, `name`, `platform`; iOS reads
-        // the same three), so inventing one here would be a dialect no phone speaks. For a
-        // peer that dialled US the honest record is [PORT_UNKNOWN] — mDNS fills it in when
-        // it arrives, and until then nothing claims we can call back. The HOST is kept
-        // either way: that address demonstrably carried a connection.
+        // Recording it published a number nobody can dial; for a peer that dialled US the
+        // honest record is [PORT_UNKNOWN] until mDNS fills it in. (Identity payloads carry
+        // no port on any platform.)
         val port = when {
             conn.weDialled -> conn.socket.port
             else -> peers[key]?.port ?: PORT_UNKNOWN
         }
         peers[key] = Peer(
             publicKey = key,
-            displayName = msg.senderName,
-            platform = msg.platform,
+            displayName = binding.displayName.ifBlank { peers[key]?.displayName ?: "" },
+            platform = binding.platform.ifBlank { peers[key]?.platform ?: "unknown" },
             host = conn.socket.inetAddress?.hostAddress ?: "?",
             port = port,
         )
         onPeersChanged(peers())
-        log("mesh: identity ${msg.senderName} (${msg.platform}) ${key.take(12)}…")
-
-        // Reply exactly once per peer. Without the guard the two sides ping identities at
-        // each other forever — both platforms carry the same `sentIdentityTo` set for this.
-        if (sentIdentityTo.add(key)) send(conn, identityMessage())
-        send(conn, announceMessage(myPublicKey, myDisplayName, MeshProtocol.PLATFORM, 0, MeshProtocol.ANNOUNCE_TTL))
+        log("mesh: ${if (binding.verified) "VERIFIED" else "legacy unverified"} ${binding.displayName} ${key.take(12)}…")
+        // __DESKTOP_MESH_CUSTODY_2026_10_29__ held messages go to a peer that PROVED its key
+        // (R3): custody ends on hand-off, so handing them to a mere claim would discard them.
+        if (binding.verified) flushCustodyTo(key, conn)
+        if (displaced != null && displacedTrust == MeshIdentityBindings.Trust.LEGACY_UNVERIFIED) {
+            log("mesh: proof for ${key.take(12)}… displaced an unverified connection — closing it")
+            closeQuietly(displaced)
+        }
     }
 
-    private fun handleContentMessage(msg: MeshMessage) {
+    /** Is [publicKey] bound to a connection that proved possession of it? */
+    fun isVerified(publicKey: String): Boolean = bindings.isVerified(publicKey)
+
+    /** __MESH_LINK_BINDING_2026_12_07__ The trust of [publicKey]'s current send target, if any. */
+    fun trustOf(publicKey: String): MeshIdentityBindings.Trust? = bindings.target(publicKey)?.trust
+
+    /** True when [publicKey]'s link proved the key WITH a valid tag2 (Part B). */
+    fun isEndpointBound(publicKey: String): Boolean = bindings.target(publicKey)?.endpointBound == true
+
+    /**
+     * __MESH_LINK_BINDING_2026_12_07__ (Part A) Tell [originalSenderKey] that its message
+     * [messageId] is stored here: a MESH_ACK (payload = the id, as on both phones) with
+     * "am" = HMAC(DH(us, them), "OSHI-ACK1|id|us|them"). End to end, so it survives any
+     * number of hops and no relay can mint one. False when there is no identity (dev CLI)
+     * or no path.
+     */
+    fun sendDeliveryAck(originalSenderKey: String, messageId: String): Boolean {
+        if (messageId.isBlank() || originalSenderKey.isBlank()) return false
+        val secret = sharedSecret?.invoke(originalSenderKey) ?: return false
+        return sendOrRelay(
+            MeshMessage(
+                id = UUID.randomUUID().toString(),
+                type = TYPE_MESH_ACK,
+                senderPublicKey = myPublicKey,
+                senderName = myDisplayName,
+                recipientPublicKey = originalSenderKey,
+                payload = messageId,
+                timestamp = System.currentTimeMillis().toDouble(),
+                hopCount = 0,
+                maxHops = MeshProtocol.MAX_HOPS,
+                seenBy = listOf(myPublicKey),
+                platform = MeshProtocol.PLATFORM,
+                am = MeshLinkAuth.ackMac(secret, messageId, myPublicKey, originalSenderKey),
+            )
+        )
+    }
+
+    /**
+     * __MESH_LINK_BINDING_2026_12_07__ (Part A) A MESH_ACK counts ONLY when its "am"
+     * verifies for the key that claims to have acked. The older gate — the link it came in
+     * on must be a proven one — is kept, but it is no longer what makes an ACK true: a relay
+     * that forwarded the real peer's challenge answer holds such a link, and could forge
+     * the ACK under it. Not for us → relayed on, "am" untouched.
+     */
+    private fun handleDeliveryAck(msg: MeshMessage, conn: Conn) {
+        if (msg.recipientPublicKey.isEmpty() || !MeshProtocol.isForUs(msg.recipientPublicKey, myPublicKey)) {
+            handleContentMessage(msg, conn)
+            return
+        }
+        if (!markSeen(msg.id)) return
+        val messageId = msg.payload.trim()
+        if (messageId.isEmpty()) return
+        val who = msg.senderPublicKey.take(12)
+        val link = bindings.boundTo(conn)
+        if (link == null || !link.verified) {
+            log("mesh: MESH_ACK for ${messageId.take(8)} from $who… on an unproven link — not counted")
+            return
+        }
+        if (msg.hopCount == 0 && MeshProtocol.normalizeKey(link.key) != MeshProtocol.normalizeKey(msg.senderPublicKey)) {
+            log("mesh: MESH_ACK for ${messageId.take(8)} claims $who… but the link is bound to another key — not counted")
+            return
+        }
+        val secret = sharedSecret?.invoke(msg.senderPublicKey)
+        if (secret == null || !MeshLinkAuth.verifyAckMac(msg.am, secret, messageId, msg.senderPublicKey, myPublicKey)) {
+            log("mesh: MESH_ACK for ${messageId.take(8)} from $who… ${if (msg.am == null) "has no \"am\" (old build)" else "has a WRONG \"am\""} — not counted as delivery")
+            return
+        }
+        try { onDeliveryAck(messageId, msg.senderPublicKey) } catch (e: Exception) { log("mesh: onDeliveryAck threw: ${e.javaClass.simpleName}") }
+    }
+
+    private fun b64(b: ByteArray): String = java.util.Base64.getEncoder().encodeToString(b)
+
+    private fun challengeMessage(peerKey: String, nonce: ByteArray): MeshMessage =
+        controlMessage(TYPE_PEER_CHALLENGE, peerKey, JSONObject().put("nonce", b64(nonce)).toString())
+
+    private fun controlMessage(type: String, recipient: String, payload: String): MeshMessage = MeshMessage(
+        id = UUID.randomUUID().toString(),
+        type = type,
+        senderPublicKey = myPublicKey,
+        senderName = myDisplayName,
+        recipientPublicKey = recipient,
+        payload = payload,
+        timestamp = System.currentTimeMillis().toDouble(),
+        hopCount = 0,
+        maxHops = 1,
+        seenBy = emptyList(),
+        platform = MeshProtocol.PLATFORM,
+    )
+
+    private fun handleContentMessage(msg: MeshMessage, conn: Conn) {
         if (!markSeen(msg.id)) return
 
-        routingTable[msg.senderPublicKey] =
-            RouteInfo(msg.senderPublicKey, msg.hopCount, System.currentTimeMillis())
+        // __MESH_IDENTITY_BINDING_2026_12_07__ (R5) Used to write a route to whatever
+        // `senderPublicKey` the frame claimed, relayed or not. Only the BOUND peer's own
+        // un-relayed frame refreshes its direct route now.
+        val bound = conn.peerKey
+        if (bound != null && msg.hopCount == 0 &&
+            MeshProtocol.normalizeKey(bound) == MeshProtocol.normalizeKey(msg.senderPublicKey)
+        ) {
+            routingTable[bound] = RouteInfo(bound, 1, System.currentTimeMillis())
+        }
 
         if (MeshProtocol.isForUs(msg.recipientPublicKey, myPublicKey)) {
             try { onMessage(msg) } catch (e: Exception) { log("mesh: onMessage threw: ${e.javaClass.simpleName}: ${e.message}") }
@@ -517,12 +784,18 @@ class MeshNode(
         val ttl = o.optInt("ttl", MeshProtocol.ANNOUNCE_TTL)
         if (originator.isEmpty() || originator == myPublicKey) return
 
-        val nextHop = conn.peerKey ?: msg.senderPublicKey
-        val newHopCount = hops + 1
+        // __MESH_IDENTITY_BINDING_2026_12_07__ Only a BOUND link teaches routes (the old
+        // fallback to the frame's own sender let an unproven socket name itself next hop),
+        // a route about someone else is at least two hops whatever `hops` claims, and no
+        // announce displaces a key that has its own binding.
+        val nextHop = conn.peerKey ?: run { log("mesh: announce on an unbound connection — ignored"); return }
+        val selfOrBound = MeshProtocol.normalizeKey(originator) == MeshProtocol.normalizeKey(nextHop) ||
+            bindings.target(originator) != null
+        val newHopCount = if (selfOrBound) hops + 1 else maxOf(2, hops + 1)
         val now = System.currentTimeMillis()
         val existing = routingTable[originator]
-        if (existing == null || newHopCount < existing.hopCount ||
-            (newHopCount == existing.hopCount && now > existing.lastSeen)
+        if (!selfOrBound && (existing == null || newHopCount < existing.hopCount ||
+                existing.nextHop == nextHop || connections[existing.nextHop] == null)
         ) {
             routingTable[originator] = RouteInfo(nextHop, newHopCount, now)
         }
@@ -813,6 +1086,13 @@ class MeshNode(
     }
 
     companion object {
+        const val TYPE_PEER_CHALLENGE = "PEER_CHALLENGE"
+        const val TYPE_PEER_CHALLENGE_RESPONSE = "PEER_CHALLENGE_RESPONSE"
+        /** Android `CrossPlatformMesh.MESH_ACK_TYPE`, iOS `MeshAckFrame.type`. */
+        const val TYPE_MESH_ACK = "MESH_ACK"
+        /** Frames that create claims or cost a DH; rate-limited per connection. */
+        val BINDING_CONTROL_TYPES = setOf(MeshProtocol.TYPE_IDENTITY_EXCHANGE, TYPE_PEER_CHALLENGE, TYPE_PEER_CHALLENGE_RESPONSE)
+
         /** Android's `broadcastToAllPeers` hop limit. */
         const val BROADCAST_MAX_HOPS = 5
         const val CONNECT_TIMEOUT_MS = 10_000

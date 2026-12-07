@@ -19,6 +19,7 @@ import com.oshi.desktop.group.GroupUpdateWire
 import com.oshi.desktop.group.MinimalGroupUpdate
 import com.oshi.desktop.i18n.t
 import com.oshi.desktop.mesh.MeshNode
+import com.oshi.desktop.mesh.MeshProtocol
 import com.oshi.desktop.msg.AliveCheckInPayload
 import com.oshi.desktop.msg.ControlEvent
 import com.oshi.desktop.msg.ControlPayloadRouter
@@ -311,7 +312,16 @@ class OshiClient(
     ).also { http.deviceSigner = it }
 
     val router = V2Router(identity, config, keys, relay, sessions, prekeys, routerState, log, deviceMailbox)
-    val mesh = MeshNode(address, displayName, log)
+    // __MESH_IDENTITY_BINDING_2026_12_07__ The identity's DH lets the mesh answer and check
+    // the phones' proof-of-possession challenge; without it no nearby key could be verified.
+    val mesh = MeshNode(address, displayName, log, sharedSecret = { peerKey ->
+        runCatching {
+            val std = MeshProtocol.normalizeKey(peerKey)
+            val raw = java.util.Base64.getDecoder().decode(std + "=".repeat((4 - std.length % 4) % 4))
+            if (raw.size != 32) null
+            else com.oshi.messenger.network.v2.OSHICryptoV2.dh(identity.identity.priv, raw)
+        }.getOrNull()
+    })
 
     /**
      * __DESKTOP_MESSAGE_PUSH_2026_09_23__ The signed generic wake after a v2 send (the relay does
@@ -978,10 +988,28 @@ class OshiClient(
                 com.oshi.desktop.lora.LoRaSecureMessage
                     .fromWireJson(m.payload.toByteArray(Charsets.UTF_8))
                     ?.let { envelope ->
-                        openOshiEnvelope(envelope, transport = "mesh", nodeNum = null) {
+                        openOshiEnvelope(
+                            envelope, transport = "mesh", nodeNum = null,
+                            // __MESH_LINK_BINDING_2026_12_07__ (Part A) Stored (or a re-offered
+                            // copy of one stored) → authenticated MESH_ACK, like both phones,
+                            // so the sender may cancel its internet copy.
+                            onStored = { id, sender ->
+                                if (!mesh.sendDeliveryAck(sender, id)) log("client: mesh ack for ${id.take(8)} not sent (no path)")
+                            },
+                        ) {
                             onMeshTraffic(it)
                         }
                     }
+            }
+        }
+        // __MESH_LINK_BINDING_2026_12_07__ (Part A) Only an ACK whose end-to-end "am" verified
+        // gets here (MeshNode drops the rest), and only for a row WE sent TO that key.
+        mesh.onDeliveryAck = { messageId, acker ->
+            val conv = com.oshi.desktop.crypto.LegacyRatchetEnvelope.canonicalKey(acker)
+            val row = messages.message(conv, messageId)
+            if (row != null && row.fromMe) {
+                messages.advanceDeliveryStatus(conv, messageId, DeliveryStatus.DELIVERED)
+                log("client: ${messageId.take(8)} confirmed by an authenticated mesh ack")
             }
         }
         mesh.onPeersChanged = { peers ->
@@ -4568,6 +4596,8 @@ class OshiClient(
         msg: com.oshi.desktop.lora.LoRaSecureMessage,
         transport: String,
         nodeNum: UInt?,
+        /** (message id, canonical sender) once the message IS stored here, or already was. */
+        onStored: ((String, String) -> Unit)? = null,
         report: (String) -> Unit,
     ) {
         // One spelling, for the same reason LegacyRatchetEnvelope canonicalises: this key
@@ -4595,6 +4625,11 @@ class OshiClient(
             return
         } catch (e: Exception) {
             val replay = !com.oshi.messenger.network.encryption.RatchetFailurePolicy.provesSessionIsBroken(e)
+            // A re-offered copy of a message already stored from this sender: ack it again
+            // (its first ack may be what got lost).
+            if (replay && msg.id.isNotEmpty() && onStored != null &&
+                messages.message(routedSender, msg.id)?.fromMe == false
+            ) onStored(msg.id, routedSender)
             report(
                 if (replay) "an OSHI envelope was a duplicate the mesh re-flooded — ignored"
                 else "an OSHI envelope did not decrypt: ${e.message}"
@@ -4652,6 +4687,7 @@ class OshiClient(
         )
         val outcome = messages.append(stored)
         if (outcome != MessageStore.AppendOutcome.DUPLICATE) onMessage(stored)
+        if (msg.id.isNotEmpty()) onStored?.invoke(msg.id, routedSender)
         report("OSHI message decrypted over $transport (${plaintext.length} chars) — authenticated by the ratchet")
     }
 
