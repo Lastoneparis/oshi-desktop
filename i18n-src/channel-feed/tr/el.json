@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Συνομιλίες",
+  "desktop.feed.switch_feed": "Ροή",
+  "desktop.feed.privacy": "Δημιουργείται σε αυτόν τον υπολογιστή από μηνύματα που ήδη έχεις: δεν στέλνεται τίποτα, δεν κατατάσσεται τίποτα, λειτουργεί χωρίς σύνδεση.",
+  "desktop.feed.empty_title": "Η ροή σας είναι κενή",
+  "desktop.feed.empty_no_posts_title": "Δεν υπάρχουν ακόμη αναρτήσεις",
+  "desktop.feed.empty_body": "Η ροή συγκεντρώνει τις αναρτήσεις των καναλιών σας σε ένα ρεύμα, με τις νεότερες πρώτες.",
+  "desktop.feed.open_channel": "Άνοιγμα καναλιού",
+  "desktop.feed.post_options": "Επιλογές για %@",
+  "desktop.feed.mute": "Σίγαση στη ροή",
+  "desktop.feed.report": "Αναφορά καναλιού",
+  "desktop.feed.unread": "Μη αναγνωσμένο",
+  "desktop.feed.post_a11y": "Ανάρτηση από %1$@, %2$@",
+  "desktop.feed.hidden_count": "Κρυφά στη ροή: %d",
+  "desktop.feed.manage": "Διαχείριση",
+  "desktop.feed.hidden_title": "Κρυφά στη ροή",
+  "desktop.feed.show": "Εμφάνιση στη ροή",
+  "desktop.feed.end": "Αυτά είναι όλα όσα υπάρχουν σε αυτόν τον υπολογιστή."
+}

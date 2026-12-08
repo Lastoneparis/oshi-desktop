@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "מה תרצו ללמוד?",
+  "desktop.tour.pick_sub": "בחרו אחד: נראה לכם איפה ללחוץ, בחלון האמיתי.",
+  "desktop.tour.show_me": "הראו לי",
+  "desktop.tour.learned": "נלמד",
+  "desktop.tour.later": "אחר כך",
+  "desktop.tour.click": "לחצו על %@.",
+  "desktop.tour.open_chat": "פתחו צ׳אט.",
+  "desktop.tour.price_type": "הקלידו @ וסמל באותיות גדולות: ‎@AAPL עבור Apple, ‏‎@BTC עבור ביטקוין.",
+  "desktop.tour.insert": "הקלד בשבילי %@",
+  "desktop.tour.nudge": "לחצו על האזור המודגש",
+  "desktop.tour.exit": "יציאה מהסיור",
+  "desktop.tour.lost": "לא מוצאים? אפשר להתחיל מחדש.",
+  "desktop.tour.show_again": "הראו לי שוב",
+  "desktop.tour.needs_chat": "לשם כך צריך צ׳אט. הוסיפו קודם מישהו ואז חזרו.",
+  "desktop.tour.done_title": "כל הכבוד!",
+  "desktop.tour.done_add": "כשהם יאשרו, הם יופיעו בצ׳אטים שלכם.",
+  "desktop.tour.done_generic": "עכשיו אתם יודעים לבד.",
+  "desktop.tour.next_lesson": "השיעור הבא",
+  "desktop.tour.keys_next": "Enter: הבא · Esc: יציאה",
+  "desktop.tour.keys_exit": "Esc: יציאה מהסיור"
+}

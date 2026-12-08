@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Co se chcete naučit?",
+  "desktop.tour.pick_sub": "Vyberte si: ukážeme vám, kam kliknout, přímo v okně.",
+  "desktop.tour.show_me": "Ukaž mi",
+  "desktop.tour.learned": "Naučeno",
+  "desktop.tour.later": "Později",
+  "desktop.tour.click": "Klikněte na %@.",
+  "desktop.tour.open_chat": "Otevřete chat.",
+  "desktop.tour.price_type": "Napište @ a symbol velkými písmeny: @AAPL pro Apple, @BTC pro bitcoin.",
+  "desktop.tour.insert": "Napsat %@ za mě",
+  "desktop.tour.nudge": "Klikněte na zvýrazněné místo",
+  "desktop.tour.exit": "Ukončit průvodce",
+  "desktop.tour.lost": "Nemůžete to najít? Začneme znovu.",
+  "desktop.tour.show_again": "Ukázat znovu",
+  "desktop.tour.needs_chat": "K tomu je potřeba chat. Nejdřív někoho přidejte a pak se vraťte.",
+  "desktop.tour.done_title": "Výborně!",
+  "desktop.tour.done_add": "Jakmile přijmou, objeví se ve vašich chatech.",
+  "desktop.tour.done_generic": "Teď už to zvládnete sami.",
+  "desktop.tour.next_lesson": "Další lekce",
+  "desktop.tour.keys_next": "Enter: další · Esc: konec",
+  "desktop.tour.keys_exit": "Esc: ukončit průvodce"
+}

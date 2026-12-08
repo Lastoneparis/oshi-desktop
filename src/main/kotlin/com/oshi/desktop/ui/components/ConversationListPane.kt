@@ -109,6 +109,12 @@ fun ConversationListPane(
     onDeleteConversation: ((String) -> Unit)? = null,
     /** __SEARCH_MESSAGE_TEXT_2027__ ids of conversations whose messages contain the query. */
     textMatches: (String) -> Set<String> = { emptySet() },
+    /**
+     * __CHANNEL_FEED_DESKTOP_2026_12_04__ "Chats | Feed" at the top of the list: [feedMode] true
+     * shows the Feed in the pane beside the list. Null [onFeedMode] draws no switch.
+     */
+    feedMode: Boolean = false,
+    onFeedMode: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var confirmDelete by remember { mutableStateOf<ConversationRow?>(null) }
@@ -127,6 +133,11 @@ fun ConversationListPane(
     val listPreview = LocalConversationListPreview.current
     var creatingGroup by remember { mutableStateOf(listPreview.creatingGroup) }
     var newMenu by remember { mutableStateOf(false) }
+    // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ a lesson (re)starts from the plain list.
+    val tourRequest = Tour.goToChatsRequest
+    LaunchedEffect(tourRequest) {
+        if (tourRequest > 0) { filter = ChatListMerge.Filter.ALL; groupSub = ChatListMerge.GroupSub.ALL; creatingGroup = false; newMenu = false }
+    }
     val showingGroups = if (merged) filter == ChatListMerge.Filter.GROUPS else half == ConversationFilter.Half.GROUPS
 
     // The two filters compose in ONE order and it matters: the kind split first, the typed
@@ -142,6 +153,8 @@ fun ConversationListPane(
         if (merged) ChatListMerge.arrange(state.conversations, filter, groupSub, query, textHits) else ConversationFilter.apply(inHalf, query, textHits)
     }
     val emptyReason = ConversationFilter.emptyReason(inHalf.size, rows.size, query)
+    val tourDirectId = rows.firstOrNull { it.kind == ConversationKind.DIRECT }?.id
+    val tourChatId = tourDirectId ?: rows.firstOrNull { it.kind == ConversationKind.GROUP }?.id
 
     // __LIST_TOP_2026_09_22__ The list is keyed (`key = { it.id }`) and sorted newest-first
     // (`ChatShellModel.build`, `sortedByDescending { it.lastActivityMs }`). A keyed LazyColumn
@@ -169,6 +182,18 @@ fun ConversationListPane(
         AccountStrip(state, onShow)
         Hairline()
 
+        // __CHANNEL_FEED_DESKTOP_2026_12_04__ the phones' "Chats | Feed" switch (no new destination).
+        if (onFeedMode != null) {
+            SegmentedControl(
+                options = listOf(false, true),
+                selected = feedMode,
+                label = { if (it) t("desktop.feed.switch_feed") else t("desktop.feed.switch_chats") },
+                onSelect = { onFeedMode(it) },
+                compact = true,
+                modifier = Modifier.padding(start = OshiTheme.lg, end = OshiTheme.lg, top = OshiTheme.md),
+            )
+        }
+
         // The shipped list's own control, in its own place — first thing under the header.
         // Merged mode replaces it by the chips under the search field (as on both phones).
         if (!merged) SegmentedControl(
@@ -177,6 +202,7 @@ fun ConversationListPane(
             label = { if (it == ConversationFilter.Half.MESSAGES) t("tab.messages") else t("tab.groups") },
             onSelect = onHalf,
             badge = { ConversationFilter.unreadIn(state.conversations, it) },
+            itemModifier = { if (it == ConversationFilter.Half.GROUPS) Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.TAB_GROUPS) else Modifier },
             modifier = Modifier.fillMaxWidth().padding(horizontal = OshiTheme.lg, vertical = OshiTheme.md),
         )
 
@@ -207,7 +233,7 @@ fun ConversationListPane(
             IncomingSharesChip(incomingShares, onSelect)
             NetworkBadgeChip(badge, reach = onReach)
             if (merged) {
-                Box {
+                Box(Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.NEW_BUTTON)) {
                     NewButton(open = newMenu) { newMenu = !newMenu }
                     NewMenu(
                         expanded = newMenu,
@@ -247,7 +273,7 @@ fun ConversationListPane(
 
         when (emptyReason) {
             ConversationFilter.EmptyReason.NO_CONVERSATIONS ->
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).tourTarget(com.oshi.desktop.ui.state.TourTarget.CHAT_LIST)) {
                     when {
                         merged && state.conversations.isNotEmpty() && filter == ChatListMerge.Filter.UNREAD ->
                             MergedEmpty(t("chats.merged.empty_unread"), "ok")
@@ -261,10 +287,15 @@ fun ConversationListPane(
                 }
             ConversationFilter.EmptyReason.NO_MATCHES ->
                 Box(Modifier.weight(1f)) { NoMatches(query) }
-            null -> LazyColumn(Modifier.weight(1f), state = listState) {
+            null -> LazyColumn(Modifier.weight(1f).tourTarget(com.oshi.desktop.ui.state.TourTarget.CHAT_LIST), state = listState) {
                 items(rows, key = { it.id }) { row ->
                     ConversationListRow(
-                        row, row.id == state.selectedId, today, groupMark = merged,
+                        row, !feedMode && row.id == state.selectedId, today, groupMark = merged,
+                        // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ "Open a chat": the first 1:1 (else group) row.
+                        modifier = Modifier.tourTarget(
+                            com.oshi.desktop.ui.state.TourTarget.CHAT_ROW.takeIf { row.id == tourChatId },
+                            com.oshi.desktop.ui.state.TourTarget.CHAT_ROW_DIRECT.takeIf { row.id == tourDirectId },
+                        ),
                         menu = ConversationRowMenuActions(
                             onSetPinned = { onSetPinned(row.id, it) },
                             onSetMuted = if (row.kind == ConversationKind.DIRECT || row.kind == ConversationKind.GROUP) ({ onSetMuted(row.id, it) }) else null,
@@ -329,7 +360,8 @@ private fun GroupCreateCard(
         }
         Spacer(Modifier.height(OshiTheme.sm))
         Row(
-            Modifier.padding(horizontal = OshiTheme.md).fillMaxWidth().clip(OshiTheme.radiusSm).background(OshiTheme.background)
+            Modifier.padding(horizontal = OshiTheme.md).fillMaxWidth().tourTarget(com.oshi.desktop.ui.state.TourTarget.GROUP_NAME)
+                .clip(OshiTheme.radiusSm).background(OshiTheme.background)
                 .padding(horizontal = OshiTheme.md, vertical = OshiTheme.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -354,7 +386,7 @@ private fun GroupCreateCard(
                 style = OshiTheme.typography.labelMedium, color = Ink.soft,
                 modifier = Modifier.padding(horizontal = OshiTheme.md, vertical = OshiTheme.xxs),
             )
-            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 260.dp).tourTarget(com.oshi.desktop.ui.state.TourTarget.GROUP_MEMBERS).verticalScroll(rememberScrollState())) {
                 for (contact in eligible) {
                     val on = contact.address in selected
                     val (src, hov) = rememberRowInteraction()
@@ -376,10 +408,10 @@ private fun GroupCreateCard(
             }
             Spacer(Modifier.height(OshiTheme.sm))
             Box(Modifier.fillMaxWidth().padding(horizontal = OshiTheme.md), contentAlignment = Alignment.CenterEnd) {
-                PrimaryButton(t("button_create_group"), enabled = name.isNotBlank() && selected.isNotEmpty()) {
+                Box(Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.GROUP_CREATE)) { PrimaryButton(t("button_create_group"), enabled = name.isNotBlank() && selected.isNotEmpty()) {
                     onCreate(name, selected.toList())
                     name = ""; selected = emptySet()
-                }
+                } }
             }
         }
     }
@@ -543,13 +575,14 @@ private fun ConversationListRow(
     /** Merged list: group-like rows carry a small people glyph on the avatar (the phones' cue). */
     groupMark: Boolean = false,
     menu: ConversationRowMenuActions? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val (source, hovered) = rememberRowInteraction()
     val previewMenu = LocalConversationListPreview.current.rowMenuId == row.id
     var menuOpen by remember(row.id) { mutableStateOf(previewMenu) }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = Metrics.rowHeight)
             .then(if (menu == null) Modifier else Modifier.onSecondaryClick { menuOpen = true })
@@ -608,7 +641,15 @@ private fun ConversationListRow(
             Spacer(Modifier.height(OshiTheme.xxs))
             // __DESKTOP_1_6_PARITY__ a voice note is a microphone, "Voice message" and its
             // length — never "[audio] note vocale été.m4a" (ListPreview).
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // __N12_LIST_TYPING_2026_12_02__ "typing…" in the brand colour while someone types here
+            // (TypingStore, ~6 s unless renewed), as on the phones; the last message comes back after.
+            if (row.typing) Text(
+                t("chat.typing"),
+                style = OshiTheme.typography.bodyMedium,
+                color = OshiTheme.brand,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                maxLines = 1,
+            ) else Row(verticalAlignment = Alignment.CenterVertically) {
                 previewGlyph(row.previewKind)?.let { g ->
                     GlyphIcon(g, if (row.unread > 0) OshiTheme.brand else Ink.soft, 14.dp)
                     Spacer(Modifier.width(OshiTheme.xxs + 1.dp))
@@ -947,7 +988,8 @@ private fun NewMenu(
             modifier = Modifier.padding(horizontal = OshiTheme.md, vertical = OshiTheme.xs),
         )
         NewMenuRow(Glyph.PERSON, t("chats.merged.new_chat"), t("chats.merged.new_chat_desc"), onNewChat)
-        NewMenuRow(Glyph.PEOPLE, t("chats.merged.new_group"), t("chats.merged.new_group_desc"), onNewGroup)
+        NewMenuRow(Glyph.PEOPLE, t("chats.merged.new_group"), t("chats.merged.new_group_desc"), onNewGroup,
+            Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.NEW_MENU_GROUP))
         NewMenuRow(Glyph.QR, t("chats.merged.scan_invite"), t("chats.merged.scan_invite_desc"), onScanInvite)
         // __DESKTOP_GROUP_DISCOVERY_2027__
         NewMenuRow(Glyph.SEARCH, t("pc.groups.discover.title"), t("pc.groups.discover.menu"), onDiscover)
@@ -955,10 +997,10 @@ private fun NewMenu(
 }
 
 @Composable
-private fun NewMenuRow(glyph: Glyph, title: String, detail: String, onClick: () -> Unit) {
+private fun NewMenuRow(glyph: Glyph, title: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val (source, hovered) = rememberRowInteraction()
     Row(
-        Modifier
+        modifier
             .width(300.dp)
             .background(if (hovered.value) OshiTheme.textPrimary.copy(alpha = 0.06f) else Color.Transparent)
             .clickable(interactionSource = source, indication = null, onClick = onClick)

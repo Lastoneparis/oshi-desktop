@@ -234,6 +234,37 @@ class DesktopLlmManager(
     /** Forget the conversation context without touching the loaded weights. */
     fun forget(): Int = synchronized(lock) { history.size.also { history.clear() } }
 
+    /**
+     * __N8_AI_HISTORY_2026_12_02__ Reopening a saved chat: its last turns become the context
+     * again, so the model continues THAT conversation, not whatever was open before.
+     */
+    fun restoreHistory(turns: List<Pair<String, String>>) = synchronized(lock) {
+        history.clear()
+        for ((q, a) in turns) {
+            history += OshiPrompt.Turn(OshiPrompt.ROLE_USER, q)
+            history += OshiPrompt.Turn(OshiPrompt.ROLE_ASSISTANT, a)
+        }
+        while (history.size > HISTORY_TURNS) history.removeAt(0)
+    }
+
+    /**
+     * __N8_AI_MODELS_2026_12_02__ OSHI's own models folder (`<data>/ai/models`): a .gguf here is
+     * listed by itself, and removing it from OSHI deletes it. A model anywhere else is only linked.
+     */
+    val modelsDir: File get() = File(stateDir, "models")
+
+    /** The state directory (`<data>/ai`). */
+    val stateDirectory: File get() = stateDir
+
+    /** __N8_AI_MODELS_2026_12_02__ No model in use any more (it was removed): unload, forget the pointer. */
+    fun clearModel() = synchronized(lock) {
+        unloadLocked()
+        history.clear()
+        modelFile = null
+        runCatching { modelPointer.delete() }
+        Unit
+    }
+
     // ------------------------------------------------------------------ generate
 
     /** The result of asking a question. Never a bare String, and never a silent "". */

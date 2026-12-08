@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Чати",
+  "desktop.feed.switch_feed": "Стрічка",
+  "desktop.feed.privacy": "Створюється на цьому комп'ютері з повідомлень, які у вас уже є: нічого не надсилається, нічого не ранжується, працює офлайн.",
+  "desktop.feed.empty_title": "Ваша стрічка порожня",
+  "desktop.feed.empty_no_posts_title": "Ще немає дописів",
+  "desktop.feed.empty_body": "Стрічка збирає дописи ваших каналів в один потік, нові зверху.",
+  "desktop.feed.open_channel": "Відкрити канал",
+  "desktop.feed.post_options": "Параметри: %@",
+  "desktop.feed.mute": "Приховати в стрічці",
+  "desktop.feed.report": "Поскаржитися на канал",
+  "desktop.feed.unread": "Непрочитане",
+  "desktop.feed.post_a11y": "Допис: %1$@, %2$@",
+  "desktop.feed.hidden_count": "Приховано зі стрічки: %d",
+  "desktop.feed.manage": "Керувати",
+  "desktop.feed.hidden_title": "Приховано зі стрічки",
+  "desktop.feed.show": "Показувати в стрічці",
+  "desktop.feed.end": "Це все, що є на цьому комп'ютері."
+}

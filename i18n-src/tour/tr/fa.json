@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "چه چیزی می‌خواهید یاد بگیرید؟",
+  "desktop.tour.pick_sub": "یکی را انتخاب کنید: در همین پنجره نشانتان می‌دهیم کجا کلیک کنید.",
+  "desktop.tour.show_me": "نشانم بده",
+  "desktop.tour.learned": "یاد گرفته‌شده",
+  "desktop.tour.later": "بعداً",
+  "desktop.tour.click": "روی %@ کلیک کنید.",
+  "desktop.tour.open_chat": "یک گفتگو باز کنید.",
+  "desktop.tour.price_type": "@ و یک نماد با حروف بزرگ بنویسید: ‎@AAPL برای Apple، ‎@BTC برای بیت‌کوین.",
+  "desktop.tour.insert": "%@ را برایم بنویس",
+  "desktop.tour.nudge": "روی بخش برجسته‌شده کلیک کنید",
+  "desktop.tour.exit": "خروج از راهنما",
+  "desktop.tour.lost": "پیدا نمی‌کنید؟ از اول شروع کنیم.",
+  "desktop.tour.show_again": "دوباره نشان بده",
+  "desktop.tour.needs_chat": "این کار به یک گفتگو نیاز دارد. اول کسی را اضافه کنید، بعد برگردید.",
+  "desktop.tour.done_title": "آفرین!",
+  "desktop.tour.done_add": "وقتی بپذیرند، در گفتگوهای شما ظاهر می‌شوند.",
+  "desktop.tour.done_generic": "حالا خودتان می‌توانید.",
+  "desktop.tour.next_lesson": "درس بعدی",
+  "desktop.tour.keys_next": "Enter: بعدی · Esc: خروج",
+  "desktop.tour.keys_exit": "Esc: خروج از راهنما"
+}

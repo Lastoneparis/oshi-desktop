@@ -61,6 +61,8 @@ fun <T> SegmentedControl(
     compact: Boolean = false,
     /** OLED only: a soft violet glow under the selected segment (the destination strip). */
     glow: Boolean = false,
+    /** __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ per segment (a tour mark). */
+    itemModifier: (T) -> Modifier = { Modifier },
 ) {
     Row(
         modifier
@@ -76,7 +78,7 @@ fun <T> SegmentedControl(
                 badgeCount = badge(option),
                 compact = compact,
                 glow = glow,
-                modifier = if (compact) Modifier else Modifier.weight(1f),
+                modifier = (if (compact) Modifier else Modifier.weight(1f)).then(itemModifier(option)),
                 onClick = { if (option != selected) onSelect(option) },
             )
         }
@@ -146,6 +148,7 @@ fun DestinationStrip(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    itemModifier: (Int) -> Modifier = { Modifier },
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         SegmentedControl(
@@ -155,6 +158,7 @@ fun DestinationStrip(
             onSelect = onSelect,
             compact = true,
             glow = true,
+            itemModifier = itemModifier,
         )
     }
 }

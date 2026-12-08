@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Sembang",
+  "desktop.feed.switch_feed": "Suapan",
+  "desktop.feed.privacy": "Dibina pada komputer ini daripada mesej yang sudah anda ada: tiada apa dihantar, tiada apa disusun mengikut kedudukan, dan ia berfungsi di luar talian.",
+  "desktop.feed.empty_title": "Suapan anda kosong",
+  "desktop.feed.empty_no_posts_title": "Belum ada siaran",
+  "desktop.feed.empty_body": "Suapan menghimpunkan siaran saluran anda dalam satu aliran, yang terbaharu dahulu.",
+  "desktop.feed.open_channel": "Buka saluran",
+  "desktop.feed.post_options": "Pilihan untuk %@",
+  "desktop.feed.mute": "Senyapkan dalam Suapan",
+  "desktop.feed.report": "Laporkan saluran",
+  "desktop.feed.unread": "Belum dibaca",
+  "desktop.feed.post_a11y": "Siaran daripada %1$@, %2$@",
+  "desktop.feed.hidden_count": "Disembunyikan daripada Suapan: %d",
+  "desktop.feed.manage": "Urus",
+  "desktop.feed.hidden_title": "Disembunyikan daripada Suapan",
+  "desktop.feed.show": "Tunjukkan dalam Suapan",
+  "desktop.feed.end": "Itu sahaja yang ada pada komputer ini."
+}

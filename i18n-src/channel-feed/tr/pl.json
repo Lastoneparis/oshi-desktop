@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Czaty",
+  "desktop.feed.switch_feed": "Aktualności",
+  "desktop.feed.privacy": "Tworzony na tym komputerze z wiadomości, które już masz: nic nie jest wysyłane, nic nie jest szeregowane, działa offline.",
+  "desktop.feed.empty_title": "Twoje aktualności są puste",
+  "desktop.feed.empty_no_posts_title": "Brak postów",
+  "desktop.feed.empty_body": "Aktualności zbierają posty z Twoich kanałów w jeden strumień, od najnowszych.",
+  "desktop.feed.open_channel": "Otwórz kanał",
+  "desktop.feed.post_options": "Opcje: %@",
+  "desktop.feed.mute": "Wycisz w aktualnościach",
+  "desktop.feed.report": "Zgłoś kanał",
+  "desktop.feed.unread": "Nieprzeczytane",
+  "desktop.feed.post_a11y": "Post z %1$@, %2$@",
+  "desktop.feed.hidden_count": "Ukryte w aktualnościach: %d",
+  "desktop.feed.manage": "Zarządzaj",
+  "desktop.feed.hidden_title": "Ukryte w aktualnościach",
+  "desktop.feed.show": "Pokaż w aktualnościach",
+  "desktop.feed.end": "To wszystko, co jest na tym komputerze."
+}

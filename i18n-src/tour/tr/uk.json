@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Чого хочете навчитися?",
+  "desktop.tour.pick_sub": "Оберіть урок: ми покажемо, куди клацати, просто у вікні.",
+  "desktop.tour.show_me": "Покажи",
+  "desktop.tour.learned": "Вивчено",
+  "desktop.tour.later": "Пізніше",
+  "desktop.tour.click": "Клацніть «%@».",
+  "desktop.tour.open_chat": "Відкрийте чат.",
+  "desktop.tour.price_type": "Введіть @ і символ великими літерами: @AAPL — Apple, @BTC — біткоїн.",
+  "desktop.tour.insert": "Ввести %@ за мене",
+  "desktop.tour.nudge": "Клацніть виділену ділянку",
+  "desktop.tour.exit": "Вийти з навчання",
+  "desktop.tour.lost": "Не можете знайти? Почнімо знову.",
+  "desktop.tour.show_again": "Показати ще раз",
+  "desktop.tour.needs_chat": "Для цього потрібен чат. Спершу додайте когось, потім поверніться.",
+  "desktop.tour.done_title": "Чудово!",
+  "desktop.tour.done_add": "Коли вони приймуть запрошення, з'являться у ваших чатах.",
+  "desktop.tour.done_generic": "Тепер ви впораєтеся самі.",
+  "desktop.tour.next_lesson": "Наступний урок",
+  "desktop.tour.keys_next": "Enter: далі · Esc: вийти",
+  "desktop.tour.keys_exit": "Esc: вийти з навчання"
+}

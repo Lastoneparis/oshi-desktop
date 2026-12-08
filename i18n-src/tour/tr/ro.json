@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Ce vrei să înveți?",
+  "desktop.tour.pick_sub": "Alege una: îți arătăm unde să dai clic, în fereastra reală.",
+  "desktop.tour.show_me": "Arată-mi",
+  "desktop.tour.learned": "Învățat",
+  "desktop.tour.later": "Mai târziu",
+  "desktop.tour.click": "Dă clic pe %@.",
+  "desktop.tour.open_chat": "Deschide o conversație.",
+  "desktop.tour.price_type": "Scrie @ și un simbol cu majuscule: @AAPL pentru Apple, @BTC pentru bitcoin.",
+  "desktop.tour.insert": "Scrie %@ pentru mine",
+  "desktop.tour.nudge": "Dă clic pe zona evidențiată",
+  "desktop.tour.exit": "Ieși din ghid",
+  "desktop.tour.lost": "Nu găsești? Putem începe din nou.",
+  "desktop.tour.show_again": "Arată-mi din nou",
+  "desktop.tour.needs_chat": "E nevoie de o conversație. Adaugă mai întâi pe cineva, apoi revino.",
+  "desktop.tour.done_title": "Bravo!",
+  "desktop.tour.done_add": "Când acceptă, apar în conversațiile tale.",
+  "desktop.tour.done_generic": "Acum te descurci singur.",
+  "desktop.tour.next_lesson": "Lecția următoare",
+  "desktop.tour.keys_next": "Enter: înainte · Esc: ieșire",
+  "desktop.tour.keys_exit": "Esc: ieși din tur"
+}

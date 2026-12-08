@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "何を覚えますか？",
+  "desktop.tour.pick_sub": "1つ選んでください。実際のウィンドウでクリックする場所をお見せします。",
+  "desktop.tour.show_me": "見せて",
+  "desktop.tour.learned": "習得済み",
+  "desktop.tour.later": "あとで",
+  "desktop.tour.click": "%@ をクリックします。",
+  "desktop.tour.open_chat": "チャットを開きます。",
+  "desktop.tour.price_type": "@ と大文字のシンボルを入力します：Apple は @AAPL、ビットコインは @BTC。",
+  "desktop.tour.insert": "%@を入力して",
+  "desktop.tour.nudge": "強調表示された場所をクリックしてください",
+  "desktop.tour.exit": "ツアーを終了",
+  "desktop.tour.lost": "見つかりませんか？最初からやり直せます。",
+  "desktop.tour.show_again": "もう一度見せて",
+  "desktop.tour.needs_chat": "チャットが必要です。先に誰かを追加してから戻ってください。",
+  "desktop.tour.done_title": "よくできました！",
+  "desktop.tour.done_add": "相手が承認すると、チャットに表示されます。",
+  "desktop.tour.done_generic": "これでもう一人でできます。",
+  "desktop.tour.next_lesson": "次のレッスン",
+  "desktop.tour.keys_next": "Enter：次へ · Esc：終了",
+  "desktop.tour.keys_exit": "Esc：ツアーを終了"
+}

@@ -84,10 +84,18 @@ class GroupSettingsActions(
     val onCopy: (String) -> Unit,
     /** __GROUP_COMMENTS_2026_11_21__ §2.12.6 row 5b, the Comments switch. */
     val onSetComments: (Boolean) -> Unit = {},
+    /** __CHANNEL_WEB_2026_11_26__ "Public web preview" (confirmed by [GroupSettingsDialog.WEB_ON] / WEB_OFF). */
+    val onSetWebPreview: (Boolean) -> Unit = {},
+    val onSetWebIndexing: (Boolean) -> Unit = {},
+    val onOpenUrl: (String) -> Unit = {},
+    /** __FEED_V2_2026_12_08__ §B.6 the "Feed" button (admins of a channel with a public handle). */
+    val onOpenFeed: (() -> Unit)? = null,
+    /** The Feed mode this device last chose (null = not in the Feed from here). */
+    val feedMode: com.oshi.desktop.group.ChannelFeedConfig.Mode? = null,
 )
 
 /** Which settings dialog is open (hoisted so the renderer can photograph each). */
-enum class GroupSettingsDialog { TYPE, PERMISSIONS, POST, REACTIONS, WELCOME, BANNED, EVENTS, DELETE }
+enum class GroupSettingsDialog { TYPE, PERMISSIONS, POST, REACTIONS, WELCOME, BANNED, EVENTS, DELETE, WEB_ON, WEB_OFF }
 
 // ---------------------------------------------------------------------------- panel sections
 
@@ -144,6 +152,8 @@ internal fun GroupSettingsBlock(
             )
         }
     }
+    // __CHANNEL_WEB_2026_11_26__ PUBLIC_CHANNEL_WEB_SPEC §9.1, channels only.
+    ChannelWebSection(v, a, open)
     // §2.6 every member: "Message an admin".
     val targets = v.messageAdminTargets
     if (targets.isNotEmpty() && !v.dissolved && !v.isAdmin) {
@@ -255,6 +265,15 @@ internal fun GroupSettingsDialogs(
             v.events.map { e -> ListLine(e.text, e.stamp, null, null) }, close,
         )
         GroupSettingsDialog.DELETE -> DeleteGroupDialog(a.onDissolve, a.onDeleteForMe, close)
+        GroupSettingsDialog.WEB_ON -> WebConfirmDialog(
+            t("desktop.cw.confirm_on_title"),
+            t("desktop.cw.confirm_on_body", com.oshi.desktop.group.ChannelWeb.channelDisplay(v.settings.handle.orEmpty())),
+            t("desktop.cw.confirm_on_button"), danger = false, onConfirm = { a.onSetWebPreview(true) }, close = close,
+        )
+        GroupSettingsDialog.WEB_OFF -> WebConfirmDialog(
+            t("desktop.cw.confirm_off_title"), t("desktop.cw.confirm_off_body"),
+            t("desktop.cw.confirm_off_button"), danger = true, onConfirm = { a.onSetWebPreview(false) }, close = close,
+        )
     }
 }
 
@@ -568,6 +587,111 @@ fun PublicJoinDialog(state: PublicJoinState, onJoin: () -> Unit, onDismiss: () -
                 Text(if (state is PublicJoinState.Problem) t("common.close") else t("common.cancel"), color = OshiTheme.textPrimary)
             }
         },
+    )
+}
+
+// ---------------------------------------------------------------------------- __CHANNEL_WEB_2026_11_26__
+
+/**
+ * "Public web preview" (iOS `ChannelWebSection`): channels only. Admins: the switch (with the
+ * channel's web address), "Allow search engines", the link, the outbox count; no public handle yet
+ * → why, and the public-link editor. Members: a read-only web-link row while it is on.
+ */
+@Composable
+private fun ChannelWebSection(v: GroupSettingsView, a: GroupSettingsActions, open: (GroupSettingsDialog) -> Unit) {
+    val s = v.settings
+    if (s.postPolicy != GroupSettings.PostPolicy.ADMINS || v.dissolved) return
+    val handle = s.handle?.takeIf { s.isPublic }
+    if (!v.isAdmin) {
+        if (!s.webPreviewActive || handle == null) return
+        InfoSectionPublic(t("desktop.cw.title")) {
+            Column(verticalArrangement = Arrangement.spacedBy(OshiTheme.xs)) {
+                ChannelWebLinkRow(handle, a)
+                Text(t("desktop.cw.reader_footer"), fontSize = 12.sp, color = Ink.soft, modifier = Modifier.padding(bottom = OshiTheme.xs))
+            }
+        }
+        return
+    }
+    InfoSectionPublic(t("desktop.cw.title")) {
+        Column(verticalArrangement = Arrangement.spacedBy(OshiTheme.xs)) {
+            if (handle == null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm), modifier = Modifier.padding(top = OshiTheme.xs)) {
+                    GlyphIcon(Glyph.GLOBE, OshiTheme.brand, 18.dp)
+                    Text(t("desktop.cw.needs_handle"), fontSize = 12.sp, color = Ink.soft, modifier = Modifier.weight(1f))
+                }
+                SettingsButtonRow {
+                    SettingsButton(SettingsIcon.LINK, t("desktop.cw.create_link")) { open(GroupSettingsDialog.TYPE) }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm),
+                ) {
+                    GlyphIcon(Glyph.GLOBE, OshiTheme.brand, 18.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(t("desktop.cw.title"), fontSize = 14.sp, color = Ink.strong)
+                        Text(com.oshi.desktop.group.ChannelWeb.channelDisplay(handle), fontSize = 12.sp, color = Ink.soft,
+                            fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Switch(
+                        checked = s.webPreview, enabled = !v.web.busy,
+                        onCheckedChange = { on -> open(if (on) GroupSettingsDialog.WEB_ON else GroupSettingsDialog.WEB_OFF) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = OshiTheme.brandFill),
+                    )
+                }
+                // __FEED_V2_2026_12_08__ §B.6 "Feed" → Publish in Feed.
+                a.onOpenFeed?.let { open ->
+                    FeedPublishRow(
+                        when (a.feedMode) {
+                            com.oshi.desktop.group.ChannelFeedConfig.Mode.ALL -> t("desktop.fv2.pub_status_all")
+                            com.oshi.desktop.group.ChannelFeedConfig.Mode.SELECTED -> t("desktop.fv2.pub_status_selected")
+                            else -> t("desktop.fv2.pub_status_off")
+                        },
+                        open,
+                    )
+                }
+                if (v.web.busy) SettingsNotice(t("desktop.cw.working"), error = false)
+                v.web.error?.let { SettingsNotice(it, error = true) }
+                if (s.webPreview) {
+                    SettingSwitchRow(t("desktop.cw.search_engines"), null, s.webIndexing, enabled = !v.web.busy) { a.onSetWebIndexing(it) }
+                    ChannelWebLinkRow(handle, a)
+                    if (v.web.pending > 0) Text(t("desktop.cw.pending", v.web.pending), fontSize = 12.sp, color = Ink.soft)
+                }
+            }
+            Text(
+                if (s.webPreview && handle != null) t("desktop.cw.footer_on") else t("desktop.cw.footer_off"),
+                fontSize = 12.sp, color = Ink.soft, modifier = Modifier.padding(bottom = OshiTheme.xs),
+            )
+        }
+    }
+}
+
+/** The channel's web address: copy it, open it. */
+@Composable
+private fun ChannelWebLinkRow(handle: String, a: GroupSettingsActions) {
+    val url = com.oshi.desktop.group.ChannelWeb.channelUrl(handle)
+    var copied by remember(handle) { mutableStateOf(false) }
+    SettingsButtonRow {
+        SettingsButton(if (copied) SettingsIcon.CHECK else SettingsIcon.COPY, if (copied) t("copied") else t("desktop.cw.copy_channel_link")) {
+            a.onCopy(url); copied = true
+        }
+        SettingsButton(SettingsIcon.GLOBE, t("desktop.cw.open_browser")) { a.onOpenUrl(url) }
+    }
+}
+
+@Composable
+private fun WebConfirmDialog(title: String, body: String, confirm: String, danger: Boolean, onConfirm: () -> Unit, close: () -> Unit) {
+    OshiAlertDialog(
+        onDismissRequest = close,
+        title = { Text(title, style = OshiTheme.typography.titleMedium, color = OshiTheme.textPrimary) },
+        text = { Text(body, style = OshiTheme.typography.bodyMedium, color = Ink.strong, modifier = Modifier.widthIn(max = 440.dp)) },
+        confirmButton = {
+            TextButton(onClick = { close(); onConfirm() }) {
+                Text(confirm, color = if (danger) OshiTheme.danger else OshiTheme.brand, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(t("common.cancel"), color = OshiTheme.textPrimary) } },
     )
 }
 

@@ -359,7 +359,30 @@ class StringsFileTest {
         // 5659 → 5662 on 2026-11-30 (3 keys): __UNBOUND_ACCOUNT_2026_11_30__ desktop.devices.mailbox.unbound /
         // .errorDetail (i18n-src/unbound-account) + desktop.mail.date.yesterday_at (i18n-src/mail-sent-time),
         // all 34 .lproj, re-extracted (release 1.6.9).
-        assertEquals("en Localizable key count", 5662, en.localizable.size)
+        // 5662 → 5683 on 2026-11-26 (21 keys): __ADV_CHAT_PRIVACY_2026_11_26__ desktop.adv_privacy.* (Advanced
+        // chat privacy: menu, info block, notice, Learn more), from OSHI-Desktop/i18n-src/adv_privacy, all 34
+        // .lproj, re-extracted. 20 values copied from the iOS branch's adv_privacy.* catalog; desktop prefix so
+        // the two never collide when the trees merge.
+        // 5683 → 5711 on 2026-11-26 (28 keys): __CHANNEL_WEB_2026_11_26__ desktop.cw.* (public web preview of a
+        // channel: switch, confirmations, errors, post "Web link" dialog), from OSHI-Desktop/i18n-src/channel_web,
+        // all 34 .lproj, re-extracted. 27 values copied from the iOS branch's cw_* catalog, `open_browser` desktop wording.
+        // 5711 → 5754 on 2026-12-02 (43 keys): __FIRST_RUN_GUIDE_2026_12_02__ desktop.guide.* ("How to use
+        // OSHI") + desktop.next_chat.* / desktop.menu.next_unread (next unread chat), from
+        // OSHI-Desktop/i18n-src/first-run-guide, all 34 .lproj, re-extracted.
+        // 5754 → 5808 on 2026-12-02 (54 keys): __LIVE_CAMERA_EFFECTS_2026_12_02__ desktop.camera.* (camera
+        // Effects: backgrounds, touch-up, filters, effects in calls), from OSHI-Desktop/i18n-src/camera-effects,
+        // all 34 .lproj, re-extracted.
+        // 5808 → 5818 on 2026-12-02 (10 keys): __AI_HISTORY_MODELS_2026_12_02__ desktop.ai.models.* /
+        // desktop.ai.chat.* (AI chat history + models section, N8), from OSHI-Desktop/i18n-src/ai-history,
+        // all 34 .lproj, re-extracted.
+        // 5818 → 5838 on 2026-12-04 (20 keys): __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ desktop.tour.* (the "Show me"
+        // tour that points at the real controls), from OSHI-Desktop/i18n-src/tour, all 34 .lproj, re-extracted.
+        // 5838 → 5855 on 2026-12-04 (17 keys): __CHANNEL_FEED_DESKTOP_2026_12_04__ desktop.feed.* (Chats | Feed),
+        // from OSHI-Desktop/i18n-src/channel-feed, all 34 .lproj, re-extracted.
+        // 5855 → 6015 on 2026-12-08 (160 keys): __FEED_V2_DESKTOP_2026_12_08__ desktop.fv2.* (public Feed v2:
+        // Discover, For you, comments panel, Nearby, Publish in Feed, Post to Feed), from
+        // OSHI-Desktop/i18n-src/feed-v2, all 34 .lproj, re-extracted.
+        assertEquals("en Localizable key count", 6015, en.localizable.size)
         assertEquals("en InfoPlist key count", 16, en.infoPlist.size)
         assertEquals("Messages", en.localizable["tab.messages"])
         // Spot-check a value with an escape and one with a bare percent.

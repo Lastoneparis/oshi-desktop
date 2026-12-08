@@ -115,6 +115,17 @@ class ThreadChromeScreens {
             shot("react-bar", direct, ThreadChromePreview(toolbarMessageId = "3", reactBarMessageId = "3"))
             shot("more-menu", direct, ThreadChromePreview(toolbarMessageId = "2", moreMenuMessageId = "2"))
             shot("context-menu", group, ThreadChromePreview(contextMenuMessageId = "g2"), h = 700)
+            // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ the notices, the menu switch and the info block.
+            val advDirect = direct.copy(
+                advancedPrivacy = true,
+                messages = direct.messages + listOf(
+                    msg("p1", false, "Camille", "", "17:45").copy(advancedPrivacy = com.oshi.desktop.ui.state.AdvancedPrivacyNoticeRow(true, "Camille")),
+                    msg("p2", true, "me", "", "17:46").copy(advancedPrivacy = com.oshi.desktop.ui.state.AdvancedPrivacyNoticeRow(false, null)),
+                ),
+            )
+            shot("adv-privacy-1to1", advDirect, h = 760)
+            shot("adv-privacy-overflow-1to1", advDirect, ThreadChromePreview(headerMenuOpen = true), h = 760)
+            shot("adv-privacy-info-group", group.copy(advancedPrivacy = true, advancedPrivacyOlder = 2), ThreadChromePreview(infoOpen = true), w = 1180, h = 1100)
             // __COMPOSER_PILL_2026_11_23__ the pill empty (mic + camera) and with text (send).
             fun composerShot(name: String, thread: ThreadView, draft: String) =
                 render(File(out, "desktop-composer-$name-$theme.png"), 980, 620) {
@@ -140,6 +151,7 @@ class ThreadChromeScreens {
             onCall = { },
             onReport = { _, _, _ -> },
             onSetOfflineOnly = {},
+            onSetAdvancedPrivacy = {},
             onDisguise = {},
             onAttachFile = if (withCamera) ({ _, _, _ -> }) else null,
         )

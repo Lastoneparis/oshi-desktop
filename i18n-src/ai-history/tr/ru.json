@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Модели",
+  "desktop.ai.models.add": "Добавить модель…",
+  "desktop.ai.models.in_folder": "В папке моделей OSHI",
+  "desktop.ai.models.remove_delete": "%@ находится в папке моделей OSHI: при удалении файл будет стёрт с этого компьютера.",
+  "desktop.ai.models.remove_unlink": "OSHI забудет %@. Сам файл останется на месте.",
+  "desktop.ai.models.deleted": "%@ удалён.",
+  "desktop.ai.models.unlinked": "%@ убран из OSHI. Файл не тронут.",
+  "desktop.ai.chat.rename": "Переименовать",
+  "desktop.ai.chat.delete": "Удалить чат",
+  "desktop.ai.chat.delete_confirm": "Удалить «%@»? Чаты хранятся только на этом компьютере."
+}

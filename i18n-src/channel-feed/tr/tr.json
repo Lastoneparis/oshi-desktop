@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Sohbetler",
+  "desktop.feed.switch_feed": "Akış",
+  "desktop.feed.privacy": "Bu bilgisayarda, zaten sahip olduğun mesajlardan oluşturulur: hiçbir şey gönderilmez, hiçbir şey sıralanmaz, çevrimdışı çalışır.",
+  "desktop.feed.empty_title": "Akışınız boş",
+  "desktop.feed.empty_no_posts_title": "Henüz gönderi yok",
+  "desktop.feed.empty_body": "Akış, kanallarınızın gönderilerini en yeniden başlayarak tek bir akışta toplar.",
+  "desktop.feed.open_channel": "Kanalı aç",
+  "desktop.feed.post_options": "%@ seçenekleri",
+  "desktop.feed.mute": "Akışta sessize al",
+  "desktop.feed.report": "Kanalı bildir",
+  "desktop.feed.unread": "Okunmadı",
+  "desktop.feed.post_a11y": "%1$@ gönderisi, %2$@",
+  "desktop.feed.hidden_count": "Akışta gizli: %d",
+  "desktop.feed.manage": "Yönet",
+  "desktop.feed.hidden_title": "Akışta gizli",
+  "desktop.feed.show": "Akışta göster",
+  "desktop.feed.end": "Bu bilgisayardaki her şey bu kadar."
+}

@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Чему хотите научиться?",
+  "desktop.tour.pick_sub": "Выберите урок: мы покажем, куда нажимать, прямо в окне.",
+  "desktop.tour.show_me": "Покажи",
+  "desktop.tour.learned": "Изучено",
+  "desktop.tour.later": "Позже",
+  "desktop.tour.click": "Нажмите «%@».",
+  "desktop.tour.open_chat": "Откройте чат.",
+  "desktop.tour.price_type": "Введите @ и символ заглавными буквами: @AAPL — Apple, @BTC — биткоин.",
+  "desktop.tour.insert": "Ввести %@ за меня",
+  "desktop.tour.nudge": "Нажмите на выделенную область",
+  "desktop.tour.exit": "Выйти из обучения",
+  "desktop.tour.lost": "Не можете найти? Начнём заново.",
+  "desktop.tour.show_again": "Показать снова",
+  "desktop.tour.needs_chat": "Для этого нужен чат. Сначала добавьте кого-нибудь, потом вернитесь.",
+  "desktop.tour.done_title": "Отлично!",
+  "desktop.tour.done_add": "Когда они примут приглашение, они появятся в ваших чатах.",
+  "desktop.tour.done_generic": "Теперь вы справитесь сами.",
+  "desktop.tour.next_lesson": "Следующий урок",
+  "desktop.tour.keys_next": "Enter: далее · Esc: выход",
+  "desktop.tour.keys_exit": "Esc: выйти из обучения"
+}

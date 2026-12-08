@@ -104,6 +104,9 @@ data class DesktopEnvelope(
             field("ephemeralKey", b64(it.ephemeralKey)); comma()
             field("signedPreKeyId", it.signedPreKeyId)
             it.oneTimePreKeyId?.let { id -> comma(); field("oneTimePreKeyId", id) }
+            // __V2_PQ_HYBRID_2026_11_30__ only on a hybrid first message; absent ⇒ classical.
+            it.pqPreKeyId?.let { id -> comma(); field("pqPreKeyId", id) }
+            it.pqCiphertext?.let { ct -> comma(); field("pqCiphertext", b64(ct)) }
             append("}")
         }
         comma(); field("header", b64(header))
@@ -146,6 +149,8 @@ data class DesktopEnvelope(
                     oneTimePreKeyId =
                         if (it.has("oneTimePreKeyId") && !it.isNull("oneTimePreKeyId"))
                             it.optString("oneTimePreKeyId") else null,
+                    pqPreKeyId = V2Session.optPqPreKeyId(it),
+                    pqCiphertext = V2Session.optPqCiphertext(it),
                 )
             }
             return DesktopEnvelope(

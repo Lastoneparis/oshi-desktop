@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "チャット",
+  "desktop.feed.switch_feed": "フィード",
+  "desktop.feed.privacy": "このコンピュータ上で、すでにあるメッセージから作成されます。何も送信されず、順位付けもされず、オフラインでも動作します。",
+  "desktop.feed.empty_title": "フィードは空です",
+  "desktop.feed.empty_no_posts_title": "まだ投稿はありません",
+  "desktop.feed.empty_body": "フィードは参加中のチャンネルの投稿を、新しい順にひとつの流れにまとめます。",
+  "desktop.feed.open_channel": "チャンネルを開く",
+  "desktop.feed.post_options": "%@ のオプション",
+  "desktop.feed.mute": "フィードでミュート",
+  "desktop.feed.report": "チャンネルを報告",
+  "desktop.feed.unread": "未読",
+  "desktop.feed.post_a11y": "%1$@ の投稿、%2$@",
+  "desktop.feed.hidden_count": "フィードで非表示: %d",
+  "desktop.feed.manage": "管理",
+  "desktop.feed.hidden_title": "フィードで非表示",
+  "desktop.feed.show": "フィードに表示",
+  "desktop.feed.end": "このコンピュータにあるのはこれで全部です。"
+}

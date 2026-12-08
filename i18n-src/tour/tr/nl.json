@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Wat wil je leren?",
+  "desktop.tour.pick_sub": "Kies er een: we laten je in het echte venster zien waar je klikt.",
+  "desktop.tour.show_me": "Laat zien",
+  "desktop.tour.learned": "Geleerd",
+  "desktop.tour.later": "Later",
+  "desktop.tour.click": "Klik op %@.",
+  "desktop.tour.open_chat": "Open een chat.",
+  "desktop.tour.price_type": "Typ @ en een symbool in hoofdletters: @AAPL voor Apple, @BTC voor bitcoin.",
+  "desktop.tour.insert": "Typ %@ voor mij",
+  "desktop.tour.nudge": "Klik op de gemarkeerde plek",
+  "desktop.tour.exit": "Rondleiding stoppen",
+  "desktop.tour.lost": "Niet gevonden? We beginnen opnieuw.",
+  "desktop.tour.show_again": "Opnieuw laten zien",
+  "desktop.tour.needs_chat": "Hiervoor is een chat nodig. Voeg eerst iemand toe en kom dan terug.",
+  "desktop.tour.done_title": "Goed gedaan!",
+  "desktop.tour.done_add": "Zodra ze accepteren, verschijnen ze in je chats.",
+  "desktop.tour.done_generic": "Nu kun je het zelf.",
+  "desktop.tour.next_lesson": "Volgende les",
+  "desktop.tour.keys_next": "Enter: volgende · Esc: stoppen",
+  "desktop.tour.keys_exit": "Esc: rondleiding stoppen"
+}

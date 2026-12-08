@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "モデル",
+  "desktop.ai.models.add": "モデルを追加…",
+  "desktop.ai.models.in_folder": "OSHIのモデルフォルダ内",
+  "desktop.ai.models.remove_delete": "%@ はOSHIのモデルフォルダにあります。削除するとこのコンピュータからファイルが消去されます。",
+  "desktop.ai.models.remove_unlink": "OSHIは %@ を登録解除します。ファイル自体はそのまま残ります。",
+  "desktop.ai.models.deleted": "%@ を削除しました。",
+  "desktop.ai.models.unlinked": "%@ をOSHIから外しました。ファイルには触れていません。",
+  "desktop.ai.chat.rename": "名前を変更",
+  "desktop.ai.chat.delete": "チャットを削除",
+  "desktop.ai.chat.delete_confirm": "「%@」を削除しますか？チャットはこのコンピュータにのみ保存されています。"
+}

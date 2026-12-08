@@ -43,7 +43,9 @@ class CallVideoSession(
     private val sendDatagram: (ByteArray) -> Boolean,
     /** The AUDIO session's sequence — `0x0E`/`0x0F` are sealed on the shared audio counter. */
     private val nextAudioSeq: (() -> Long)?,
-    private val cameraFactory: (() -> VideoSource)? = { CameraCapture() },
+    // __LIVE_CAMERA_EFFECTS_2026_12_02__ passes frames through untouched unless "Camera effects"
+    // is switched on in the call's devices menu (default off).
+    private val cameraFactory: (() -> VideoSource)? = { com.oshi.desktop.media.effects.CameraEffectsSettings.wrapForCall(CameraCapture()) },
     /** width, height, bitrate (bit/s). */
     private val encoderFactory: (Int, Int, Long) -> H264Encoder = { w, h, b -> H264Encoder(w, h, bitrate = b) },
     private val decoderFactory: (() -> H264Decoder)? = { H264Decoder() },

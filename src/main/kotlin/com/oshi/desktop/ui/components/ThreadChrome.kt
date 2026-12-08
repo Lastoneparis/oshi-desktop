@@ -461,6 +461,8 @@ class ThreadChromeActions(
     val onAlive: (() -> Unit)? = null,
     /** __GROUP_INFO_SETTINGS_2026_11_20__ the group settings of GROUP_INFO_SETTINGS_SPEC §5 (groups only). */
     val groupSettings: GroupSettingsActions? = null,
+    /** 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ advanced chat privacy on / off (1:1 and groups, any member). */
+    val onSetAdvancedPrivacy: ((Boolean) -> Unit)? = null,
 )
 
 /** Muted, whatever the kind: a group's flag or a 1:1's (both land in `groupMuted`). */
@@ -628,6 +630,8 @@ internal fun ThreadOverflowItems(thread: ThreadView, a: ThreadChromeActions, wal
             onClick = run { set(!thread.offlineOnly) },
         )
     }
+    // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ the switch with its subtitle (both phones' overflow menus).
+    a.onSetAdvancedPrivacy?.let { set -> AdvancedPrivacyMenuItem(thread.advancedPrivacy) { on -> close(); set(on) } }
     a.onAlive?.let { ChromeMenuItem(Glyph.HEART, t("alive.title"), onClick = run(it)) }
     a.onExport?.let { ChromeMenuItemIcon({ c -> ConvGlyphIcon(ConvGlyph.EXPORT, c, 18.dp) }, t("conv.export.menu"), onClick = run(it)) }
 
@@ -798,6 +802,12 @@ fun ThreadInfoPanel(
                     actions.onSetOfflineOnly?.let { set ->
                         InfoRow(Glyph.LOCK, if (thread.offlineOnly) t("offline_only.menu.off") else t("offline_only.menu.on")) { set(!thread.offlineOnly) }
                     }
+                }
+
+                // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ group info (any member) and contact info.
+                actions.onSetAdvancedPrivacy?.let { set ->
+                    Spacer(Modifier.height(OshiTheme.md))
+                    AdvancedPrivacyInfoBlock(thread.advancedPrivacy, thread.advancedPrivacyOlder, isGroup, set)
                 }
 
                 // __GROUP_INFO_SETTINGS_2026_11_20__ §5 item 10: administrators.
@@ -1032,8 +1042,12 @@ class MessageActions(
     val onOpenPicker: () -> Unit,
     /** __REPLY_PRIVATELY_DESKTOP_2027__ a group member's message: answer them in a 1:1. */
     val onReplyPrivately: (() -> Unit)? = null,
+    /** __CHANNEL_WEB_2026_11_26__ a channel post on the public web: its link and embed code. */
+    val onWebLink: (() -> Unit)? = null,
+    /** __FEED_V2_2026_12_08__ §B.6 "Post to Feed" / "Remove from Feed" (admins of a public channel). */
+    val feed: FeedMenuAction? = null,
 ) {
-    val any: Boolean get() = onReply != null || onReact != null || onForward != null || onPin != null || onCopy != null || onEdit != null || onDelete != null
+    val any: Boolean get() = feed != null || onWebLink != null || onReply != null || onReact != null || onForward != null || onPin != null || onCopy != null || onEdit != null || onDelete != null
 }
 
 /** "⌘F" on a Mac, "Ctrl+F" elsewhere. */
@@ -1090,11 +1104,26 @@ fun MessageHoverToolbar(
 private fun MessageMoreItems(a: MessageActions, close: () -> Unit) {
     a.onReplyPrivately?.let { f -> ChromeMenuItem(Glyph.PERSON, t("conv.fa.reply_privately")) { close(); f() } }
     a.onCopy?.let { f -> ChromeMenuItem(Glyph.COPY, t("message.action.copy"), shortcut = shortcutLabel("C", meta = true)) { close(); f() } }
+    a.onWebLink?.let { f -> ChromeMenuItem(Glyph.GLOBE, t("desktop.cw.post_menu")) { close(); f() } }
+    a.feed?.let { FeedMenuItem(it, close) }
     a.onEdit?.let { f -> ChromeMenuItem(Glyph.PENCIL, t("message.action.edit"), shortcut = "Enter") { close(); f() } }
     ChromeMenuItem(Glyph.INFO, t("message.info"), shortcut = "I") { close(); a.onInfo() }
     a.onDelete?.let { f ->
         ChromeMenuSeparator()
         ChromeMenuItem(Glyph.TRASH, t("message.action.delete"), danger = true, shortcut = "Del") { close(); f() }
+    }
+}
+
+/** __FEED_V2_2026_12_08__ What the Feed item of a message does. */
+class FeedMenuAction(val inFeed: Boolean, val supported: Boolean, val toggle: () -> Unit)
+
+/** "Post to Feed" / "Remove from Feed"; other media: disabled, saying why. */
+@Composable
+fun FeedMenuItem(f: FeedMenuAction, close: () -> Unit) {
+    when {
+        f.inFeed -> ChromeMenuItem(Glyph.BROADCAST, t("desktop.fv2.remove_from_feed")) { close(); f.toggle() }
+        f.supported -> ChromeMenuItem(Glyph.BROADCAST, t("desktop.fv2.post_to_feed")) { close(); f.toggle() }
+        else -> ChromeMenuItem(Glyph.BROADCAST, t("desktop.fv2.only_text_photos"), enabled = false) {}
     }
 }
 
@@ -1114,6 +1143,8 @@ fun MessageActionMenuItems(a: MessageActions, close: () -> Unit) {
     a.onForward?.let { f -> ChromeMenuItem(Glyph.FORWARD, t("message.action.forward"), shortcut = "F") { close(); f() } }
     a.onPin?.let { f -> ChromeMenuItem(Glyph.PIN, if (a.pinned) t("message.unpin") else t("message.pin"), shortcut = "P") { close(); f() } }
     a.onCopy?.let { f -> ChromeMenuItem(Glyph.COPY, t("message.action.copy"), shortcut = shortcutLabel("C", meta = true)) { close(); f() } }
+    a.onWebLink?.let { f -> ChromeMenuItem(Glyph.GLOBE, t("desktop.cw.post_menu")) { close(); f() } }
+    a.feed?.let { FeedMenuItem(it, close) }
     a.onEdit?.let { f -> ChromeMenuItem(Glyph.PENCIL, t("message.action.edit"), shortcut = "Enter") { close(); f() } }
     ChromeMenuItem(Glyph.INFO, t("message.info"), shortcut = "I") { close(); a.onInfo() }
     a.onDelete?.let { f ->
@@ -1205,4 +1236,23 @@ internal fun saveGroupQrImage(link: String): Boolean? {
     val name = dialog.file ?: return null
     val target = java.io.File(dialog.directory, if (name.endsWith(".png", true)) name else "$name.png")
     return runCatching { com.oshi.desktop.pairing.QrPng.write(link, target) }.isSuccess
+}
+
+/** __FEED_V2_2026_12_08__ §B.6 the small "In Feed" badge under a channel post, above its comments bar. */
+fun feedBadged(inFeed: Boolean, below: (@Composable () -> Unit)?): (@Composable () -> Unit)? {
+    if (!inFeed) return below
+    return {
+        androidx.compose.foundation.layout.Column {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    .clip(OshiTheme.pill).background(OshiTheme.brand.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlyphIcon(Glyph.BROADCAST, OshiTheme.brand, 12.dp)
+                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+                Text(t("desktop.fv2.in_feed_badge"), fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = OshiTheme.brand)
+            }
+            below?.invoke()
+        }
+    }
 }

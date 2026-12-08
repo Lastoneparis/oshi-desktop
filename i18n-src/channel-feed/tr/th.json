@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "แชท",
+  "desktop.feed.switch_feed": "ฟีด",
+  "desktop.feed.privacy": "สร้างบนคอมพิวเตอร์เครื่องนี้จากข้อความที่คุณมีอยู่แล้ว: ไม่มีการส่งสิ่งใด ไม่มีการจัดอันดับ และใช้งานแบบออฟไลน์ได้",
+  "desktop.feed.empty_title": "ฟีดของคุณว่างเปล่า",
+  "desktop.feed.empty_no_posts_title": "ยังไม่มีโพสต์",
+  "desktop.feed.empty_body": "ฟีดรวมโพสต์จากช่องของคุณไว้ในสายเดียว เรียงจากใหม่สุด",
+  "desktop.feed.open_channel": "เปิดช่อง",
+  "desktop.feed.post_options": "ตัวเลือกสำหรับ %@",
+  "desktop.feed.mute": "ปิดเสียงในฟีด",
+  "desktop.feed.report": "รายงานช่อง",
+  "desktop.feed.unread": "ยังไม่ได้อ่าน",
+  "desktop.feed.post_a11y": "โพสต์จาก %1$@, %2$@",
+  "desktop.feed.hidden_count": "ซ่อนจากฟีด: %d",
+  "desktop.feed.manage": "จัดการ",
+  "desktop.feed.hidden_title": "ซ่อนจากฟีด",
+  "desktop.feed.show": "แสดงในฟีด",
+  "desktop.feed.end": "มีเพียงเท่านี้บนคอมพิวเตอร์เครื่องนี้"
+}

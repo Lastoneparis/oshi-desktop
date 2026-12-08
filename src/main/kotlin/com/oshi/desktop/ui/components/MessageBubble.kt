@@ -129,6 +129,10 @@ fun MessageBubbleRow(
     onForward: ((toAddresses: List<String>) -> Unit)? = null,
     /** __REPLY_PRIVATELY_DESKTOP_2027__ a group member's message: answer them in a 1:1. */
     onReplyPrivately: (() -> Unit)? = null,
+    /** __CHANNEL_WEB_2026_11_26__ "Web link" of a channel post on the public web. */
+    onWebLink: (() -> Unit)? = null,
+    /** __FEED_V2_2026_12_08__ "Post to Feed" / "Remove from Feed". */
+    feedAction: FeedMenuAction? = null,
     /** __DESKTOP_POLLS_2026_10_29__ cast or toggle a vote on this row's poll. */
     onVote: ((optionIndex: Int) -> Unit)? = null,
     /** __THREAD_CHROME_2027__ copy the text to the clipboard. */
@@ -189,6 +193,8 @@ fun MessageBubbleRow(
         look == com.oshi.desktop.ui.state.ViewOnceRules.Look.NONE
     val actions = MessageActions(
         onReplyPrivately = onReplyPrivately,
+        onWebLink = onWebLink,
+        feed = feedAction,
         onReply = onReply,
         onReact = onReact,
         onForward = if (canForward) ({ forwarding = true }) else null,
@@ -553,6 +559,11 @@ private fun BubbleBody(
     val cardFooter = channelPost && !mediaOnly
     val hasBody = bodyShown || row.poll != null || row.location != null || senderBadge || cardFooter
     val pad = OshiTheme.md
+    // __N1_GIF_BARE_2026_12_02__ A GIF sent on its own is drawn BARE, as the phones draw it: no
+    // bubble fill and no tinted rim around it (the rim read as a coloured outline on the GIF).
+    // Only the rounded clip stays; a GIF with a caption, a quote or a sender name keeps its bubble.
+    val bareGif = mediaOnly && !hasHeader && !channelPost && media != null &&
+        remember(media.path) { GifBubble.isGifFile(media.path) }
 
     val widthModifier = when {
         mediaSize != null -> Modifier.width(mediaSize.width.dp)
@@ -561,7 +572,7 @@ private fun BubbleBody(
         else -> Modifier
     }
     Column(
-        Modifier.then(widthModifier).then(surfaceModifier),
+        Modifier.then(widthModifier).then(if (bareGif) Modifier.clip(shape) else surfaceModifier),
         horizontalAlignment = Alignment.Start,
     ) {
         if (hasHeader) {

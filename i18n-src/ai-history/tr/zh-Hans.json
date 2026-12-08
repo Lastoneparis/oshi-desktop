@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "模型",
+  "desktop.ai.models.add": "添加模型…",
+  "desktop.ai.models.in_folder": "位于 OSHI 的模型文件夹",
+  "desktop.ai.models.remove_delete": "%@ 位于 OSHI 的模型文件夹中：移除它会从这台电脑上删除该文件。",
+  "desktop.ai.models.remove_unlink": "OSHI 将不再使用 %@。文件本身保留在原处。",
+  "desktop.ai.models.deleted": "已删除 %@。",
+  "desktop.ai.models.unlinked": "已从 OSHI 中移除 %@。文件未被改动。",
+  "desktop.ai.chat.rename": "重命名",
+  "desktop.ai.chat.delete": "删除聊天",
+  "desktop.ai.chat.delete_confirm": "删除“%@”？聊天只保存在这台电脑上。"
+}

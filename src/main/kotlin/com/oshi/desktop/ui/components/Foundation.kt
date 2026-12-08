@@ -290,6 +290,10 @@ enum class Glyph {
     MORE, REPLY, FORWARD, PIN, SMILE, TRASH, INFO, BELL, BELL_SLASH, BLOCK, FLAG, LEAVE, PENCIL, LINK, TEXT_LINES,
     // __DESKTOP_1_6_PARITY__ a place (location ping), the safety check-in, a video file.
     MAP_PIN, HEART, VIDEO,
+    // __CHANNEL_WEB_2026_11_26__ a post's / a channel's public web copy.
+    GLOBE,
+    // __FEED_V2_2026_12_08__ "Feed" / "Post to Feed": a broadcast antenna.
+    BROADCAST,
 }
 
 @Composable
@@ -561,6 +565,20 @@ fun GlyphIcon(
             Glyph.VIDEO -> {
                 drawRoundRect(tint, topLeft = p(0.10f, 0.28f), size = Size(s * 0.56f, s * 0.44f), cornerRadius = CornerRadius(s * 0.08f), style = stroke)
                 drawPath(Path().apply { moveTo(0.66f * s, 0.44f * s); lineTo(0.90f * s, 0.30f * s); lineTo(0.90f * s, 0.70f * s); lineTo(0.66f * s, 0.56f * s) }, tint, style = stroke)
+            }
+            Glyph.GLOBE -> {
+                drawCircle(tint, radius = s * 0.40f, center = p(0.5f, 0.5f), style = stroke)
+                drawOval(tint, topLeft = p(0.32f, 0.10f), size = Size(s * 0.36f, s * 0.80f), style = stroke)
+                drawLine(tint, p(0.10f, 0.5f), p(0.90f, 0.5f), strokeWidth = w, cap = StrokeCap.Round)
+                drawLine(tint, p(0.18f, 0.30f), p(0.82f, 0.30f), strokeWidth = w * 0.8f, cap = StrokeCap.Round)
+                drawLine(tint, p(0.18f, 0.70f), p(0.82f, 0.70f), strokeWidth = w * 0.8f, cap = StrokeCap.Round)
+            }
+            Glyph.BROADCAST -> {
+                drawCircle(tint, radius = s * 0.08f, center = p(0.5f, 0.5f))
+                drawArc(tint, 135f, 90f, false, topLeft = p(0.26f, 0.26f), size = Size(s * 0.48f, s * 0.48f), style = stroke)
+                drawArc(tint, -45f, 90f, false, topLeft = p(0.26f, 0.26f), size = Size(s * 0.48f, s * 0.48f), style = stroke)
+                drawArc(tint, 135f, 90f, false, topLeft = p(0.08f, 0.08f), size = Size(s * 0.84f, s * 0.84f), style = stroke)
+                drawArc(tint, -45f, 90f, false, topLeft = p(0.08f, 0.08f), size = Size(s * 0.84f, s * 0.84f), style = stroke)
             }
         }
     }

@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Mallit",
+  "desktop.ai.models.add": "Lisää malli…",
+  "desktop.ai.models.in_folder": "OSHIn mallikansiossa",
+  "desktop.ai.models.remove_delete": "%@ on OSHIn mallikansiossa: sen poistaminen poistaa tiedoston tältä tietokoneelta.",
+  "desktop.ai.models.remove_unlink": "OSHI unohtaa mallin %@. Itse tiedosto jää paikalleen.",
+  "desktop.ai.models.deleted": "%@ poistettiin.",
+  "desktop.ai.models.unlinked": "%@ poistettiin OSHIsta. Tiedostoon ei koskettu.",
+  "desktop.ai.chat.rename": "Nimeä uudelleen",
+  "desktop.ai.chat.delete": "Poista keskustelu",
+  "desktop.ai.chat.delete_confirm": "Poistetaanko ”%@”? Keskustelut säilytetään vain tällä tietokoneella."
+}

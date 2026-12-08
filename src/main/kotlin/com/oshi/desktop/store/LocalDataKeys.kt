@@ -56,6 +56,9 @@ object LocalDataKeys {
     /** __BOTS_PHASE1_2026_11_24__ bot posts' sender + inline keyboard ([com.oshi.desktop.bot.BotPostStore]). */
     const val BOT_POSTS = "bot-posts-v1"
 
+    /** __N8_AI_HISTORY_2026_12_02__ the local AI chats ([com.oshi.desktop.ai.AiHistoryStore]). */
+    const val AI_HISTORY = "ai-history-v1"
+
     /**
      * __GROUP_RESEND_2026_11_25__ group messages some members have not received yet, with the
      * per-member plaintext to resend ([com.oshi.desktop.group.GroupPendingDeliveryStore]) — and
@@ -63,6 +66,10 @@ object LocalDataKeys {
      */
     const val GROUP_PENDING_DELIVERY = "group-pending-delivery-v1"
     const val PENDING_MEDIA_DOWNLOADS = "pending-media-downloads-v1"
+    /** __CHANNEL_WEB_2026_11_26__ the public-web outbox and postId → n map ([com.oshi.desktop.group.ChannelWebPublisher]). */
+    const val CHANNEL_WEB = "channel-web-v1"
+    /** __FEED_V2_2026_12_08__ the public Feed's local state: interests, location choice, hidden/blocked, comment outbox. */
+    const val PUBLIC_FEED = "public-feed-v1"
 
     /**
      * __RATCHET_IS_SHARED_SOURCE_2026_10_28__ Legacy Double Ratchet session state.
@@ -86,6 +93,8 @@ object LocalDataKeys {
     const val POLL_BALLOTS = "poll-ballots-v1"
     const val OFFLINE_ONLY = "offline-only-v1"
     const val CONTACT_LINKS = "contact-links-v1"
+    /** __ADV_CHAT_PRIVACY_2026_11_26__ protected conversations + peers that read the payload. */
+    const val ADV_PRIVACY = "advanced-chat-privacy-v1"
 
     /**
      * __MAIL_OFFLINE_DESKTOP_2026_11_25__ the last mail account the server confirmed

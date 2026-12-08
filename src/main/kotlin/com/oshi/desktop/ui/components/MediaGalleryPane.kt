@@ -185,8 +185,13 @@ private fun LinkRow(link: com.oshi.desktop.ui.state.LinkItemRow, onOpen: () -> U
 @Composable
 private fun DocumentRow(item: MediaItemRow) {
     val opener = LocalMediaOpener.current
-    val target = remember(item.path, item.kind) {
-        MediaViewerTarget(kind = item.kind, path = item.path, fileName = item.fileName, viewOnce = false)
+    // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ others' media: viewable, never saved out.
+    val privacyOn = LocalAdvancedChatPrivacy.current
+    val target = remember(item.path, item.kind, privacyOn) {
+        MediaViewerTarget(
+            kind = item.kind, path = item.path, fileName = item.fileName, viewOnce = false,
+            saveBlocked = !com.oshi.desktop.msg.AdvancedPrivacyPolicy.mediaSaveAllowed(privacyOn, item.fromMe),
+        )
     }
     Row(
         Modifier.fillMaxWidth().clip(OshiTheme.radiusMd).background(OshiTheme.surface)
@@ -209,8 +214,13 @@ private fun DocumentRow(item: MediaItemRow) {
 @Composable
 private fun GalleryTile(item: MediaItemRow) {
     val opener = LocalMediaOpener.current
-    val target = remember(item.path, item.kind) {
-        MediaViewerTarget(kind = item.kind, path = item.path, fileName = item.fileName, viewOnce = false)
+    // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ others' media: viewable, never saved out.
+    val privacyOn = LocalAdvancedChatPrivacy.current
+    val target = remember(item.path, item.kind, privacyOn) {
+        MediaViewerTarget(
+            kind = item.kind, path = item.path, fileName = item.fileName, viewOnce = false,
+            saveBlocked = !com.oshi.desktop.msg.AdvancedPrivacyPolicy.mediaSaveAllowed(privacyOn, item.fromMe),
+        )
     }
     Box(
         Modifier.aspectRatio(1f)

@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "चैट",
+  "desktop.feed.switch_feed": "फ़ीड",
+  "desktop.feed.privacy": "इसी कंप्यूटर पर आपके पहले से मौजूद संदेशों से बनता है: कुछ भी भेजा नहीं जाता, कुछ भी रैंक नहीं होता, और यह ऑफ़लाइन भी चलता है।",
+  "desktop.feed.empty_title": "आपकी फ़ीड खाली है",
+  "desktop.feed.empty_no_posts_title": "अभी कोई पोस्ट नहीं",
+  "desktop.feed.empty_body": "फ़ीड आपके चैनलों की पोस्ट को एक ही धारा में, सबसे नई पहले, इकट्ठा करती है।",
+  "desktop.feed.open_channel": "चैनल खोलें",
+  "desktop.feed.post_options": "%@ के विकल्प",
+  "desktop.feed.mute": "फ़ीड में म्यूट करें",
+  "desktop.feed.report": "चैनल की रिपोर्ट करें",
+  "desktop.feed.unread": "अपठित",
+  "desktop.feed.post_a11y": "%1$@ की पोस्ट, %2$@",
+  "desktop.feed.hidden_count": "फ़ीड से छिपे: %d",
+  "desktop.feed.manage": "प्रबंधित करें",
+  "desktop.feed.hidden_title": "फ़ीड से छिपे",
+  "desktop.feed.show": "फ़ीड में दिखाएँ",
+  "desktop.feed.end": "इस कंप्यूटर पर बस इतना ही है।"
+}

@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Modely",
+  "desktop.ai.models.add": "Přidat model…",
+  "desktop.ai.models.in_folder": "Ve složce modelů OSHI",
+  "desktop.ai.models.remove_delete": "%@ je ve složce modelů OSHI: odebráním se soubor z tohoto počítače smaže.",
+  "desktop.ai.models.remove_unlink": "OSHI zapomene %@. Samotný soubor zůstane, kde je.",
+  "desktop.ai.models.deleted": "%@ byl smazán.",
+  "desktop.ai.models.unlinked": "%@ byl odebrán z OSHI. Souboru se nic nestalo.",
+  "desktop.ai.chat.rename": "Přejmenovat",
+  "desktop.ai.chat.delete": "Smazat chat",
+  "desktop.ai.chat.delete_confirm": "Smazat „%@“? Chaty jsou uložené jen v tomto počítači."
+}

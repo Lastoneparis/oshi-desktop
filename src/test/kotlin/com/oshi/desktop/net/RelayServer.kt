@@ -42,6 +42,8 @@ class RelayServer : AutoCloseable {
         val opks: ArrayDeque<Pair<String, String>>,
         /** __V2_PADDING_2026_11_09__ stored and served like the real server (absent stays absent). */
         val caps: Int? = null,
+        /** __V2_PQ_HYBRID_2026_11_30__ the optional X-Wing pre-key, replaced on every publish. */
+        val pq: JSONObject? = null,
     )
 
     private class Stored(val seq: Long, val envelope: JSONObject)
@@ -85,6 +87,17 @@ class RelayServer : AutoCloseable {
      * shipping a second build.
      */
     val capsOverride = ConcurrentHashMap<String, Int>()
+
+    /** __V2_PQ_HYBRID_2026_11_30__ serve these users' bundles as a pre-PQ server would (no pqPreKey). */
+    val pqHidden: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun publishedPqPreKey(userKey: String): JSONObject? = bundles[userKey]?.pq
+
+    /** Forget the stored PQ pre-key, as if an older build had published this bundle. */
+    fun dropStoredPq(userKey: String) {
+        val b = bundles[userKey] ?: return
+        bundles[userKey] = Bundle(b.identityKey, b.signingKey, b.spkId, b.spkKey, b.spkSig, b.opks, b.caps, pq = null)
+    }
 
     /** __MEDIA_PADDING_2026_11_10__ Serve THIS device list for `GET /v2/keys/:peer/devices`. */
     val devicesOverride = ConcurrentHashMap<String, List<String>>()
@@ -341,6 +354,7 @@ class RelayServer : AutoCloseable {
             spkSig = spk.getString("signature"),
             opks = pool,
             caps = if (body.has("caps")) body.optInt("caps") else null,
+            pq = body.optJSONObject("pqPreKey"),
         )
         return 200 to JSONObject().put("remaining", pool.size).toString()
     }
@@ -358,6 +372,9 @@ class RelayServer : AutoCloseable {
             Int.MIN_VALUE -> Unit
             else -> json.put("caps", o)
         }
+        // __V2_PQ_HYBRID_2026_11_30__ the production server answers `null` when absent.
+        if (userKey in pqHidden) json.put("pqPreKey", JSONObject.NULL)
+        else json.put("pqPreKey", b.pq ?: JSONObject.NULL)
         // POP one — oldest first, single use, gone for everyone else.
         b.opks.removeFirstOrNull()?.let { (id, key) ->
             json.put("oneTimePreKey", JSONObject().put("keyId", id).put("key", key))

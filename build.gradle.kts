@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "com.oshi.desktop"
-version = "1.6.10"
+version = "1.6.12"
 
 /**
  * Where the two shipped trees live.
@@ -236,6 +236,8 @@ sourceSets {
             "**/OSHICryptoV2Streaming.kt",
             "**/OSHIRatchetV2.kt",
             "**/V2Session.kt",
+            // __V2_PQ_HYBRID_2026_11_30__ post-quantum X3DH (X-Wing) for V2 — one implementation, both clients.
+            "**/V2PostQuantum.kt",
             "**/V2FileKeyMessage.kt",
             "**/V2RetryBudget.kt",
             // __V2_PADDING_2026_11_09__ Relay-path plaintext padding + per-session capability
@@ -681,6 +683,13 @@ val webrtcNativeClassifier: String? = providers.gradleProperty("webrtcNatives").
 // Same rule as [webrtcNativeClassifier]: only the HOST's natives are added (jpackage
 // does not cross-build), and like webrtc-java the plain coordinate carries no native at
 // all — the classifier is declared explicitly. Windows on ARM has no published native.
+// ======================================================================== ONNX RUNTIME
+//
+// __LIVE_CAMERA_EFFECTS_2026_12_02__ One jar, all platforms: ai/onnxruntime/native/<os-arch>/.
+// Unlike webrtc-java / bytedeco there is no per-OS classifier, so the strip happens at staging
+// ([onnxRuntimeHostJar]); the runtime loader only ever looks in its own <os-arch> directory.
+val onnxRuntimeVersion = "1.31.1"
+
 val bytedecoJavacppVersion = "1.5.12"
 val bytedecoFfmpegVersion = "7.1.1-1.5.12"
 val bytedecoNativeClassifier: String? = providers.gradleProperty("videoNatives").orNull ?: run {
@@ -756,6 +765,11 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.17.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.zxing:javase:3.5.3")
+    // __LIVE_CAMERA_EFFECTS_2026_12_02__ person segmentation for the camera's background effects:
+    // ONNX Runtime (MIT) runs the bundled MediaPipe selfie-segmentation model (Apache-2.0,
+    // src/main/resources/models/). The plain jar carries the natives of EVERY OS; the installer
+    // keeps only the host's — see [onnxRuntimeHostJar].
+    implementation("com.microsoft.onnxruntime:onnxruntime:$onnxRuntimeVersion")
 
     // PARITY.md row 1.1 — see the COMPOSE MULTIPLATFORM block above for the whole
     // justification. `currentOs` resolves the skiko native for THIS host only, for the
@@ -920,6 +934,18 @@ tasks.register<JavaExec>("renderGroupInfoScreens") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.oshi.desktop.ui.GroupInfoScreens")
     args(layout.buildDirectory.dir("screens-group-info").get().asFile.absolutePath)
+    systemProperty("skiko.renderApi", "SOFTWARE")
+}
+
+// __CHANNEL_WEB_2026_11_26__ Public web preview (PUBLIC_CHANNEL_WEB_SPEC): the channel switch, its
+// dialogs, the post's "Web link" menu item and dialog, en/fr × light/OLED; -PchannelWebShots=<dir>.
+tasks.register<JavaExec>("renderChannelWebScreens") {
+    group = "verification"
+    description = "Renders the public web preview UI to build/screens-channel-web as PNG, without opening a window."
+    dependsOn(tasks.named("testClasses"))
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("com.oshi.desktop.ui.ChannelWebScreens")
+    args(providers.gradleProperty("channelWebShots").orNull ?: layout.buildDirectory.dir("screens-channel-web").get().asFile.absolutePath)
     systemProperty("skiko.renderApi", "SOFTWARE")
 }
 
@@ -1310,12 +1336,60 @@ val llamaNativeDir: File? = providers.gradleProperty("llamaLibDir").orNull
     ?.let { File(it) }
     ?.takeIf { it.isDirectory }
 
+/**
+ * __LIVE_CAMERA_EFFECTS_2026_12_02__ The ONNX Runtime jar with only THIS host's natives.
+ *
+ * The published jar (~51 MB) carries linux-x64, linux-aarch64, osx-aarch64 and win-x64, plus
+ * ~57 MB of uncompressed macOS debug symbols (`*.dSYM`). The runtime loader only reads
+ * `ai/onnxruntime/native/<its own os-arch>/`, so the installer keeps that one directory,
+ * without the `.dSYM`, under the SAME staged file name (the jar manifest's `Class-Path` names
+ * it). Same per-host rule as every other native here: jpackage does not cross-build.
+ * Null host directory (e.g. Intel Mac: 1.31 publishes no osx-x64) = all natives dropped; the
+ * app then falls back to "Learn my room" segmentation, as it does whenever ORT will not load.
+ */
+val onnxRuntimeHostDir: String? = run {
+    val os = System.getProperty("os.name").orEmpty().lowercase()
+    val arm = System.getProperty("os.arch").orEmpty().lowercase().let { it == "aarch64" || it == "arm64" }
+    when {
+        os.contains("win") -> if (arm) null else "win-x64"
+        os.contains("mac") || os.contains("darwin") -> if (arm) "osx-aarch64" else null
+        else -> if (arm) "linux-aarch64" else "linux-x64"
+    }
+}
+
+fun isOnnxRuntimeJar(f: File) = f.name.startsWith("onnxruntime-") && f.name.endsWith(".jar") &&
+    runtimeJarGroups[f.absolutePath] == "com.microsoft.onnxruntime"
+
+val onnxRuntimeHostJar by tasks.registering(Zip::class) {
+    group = "distribution"
+    description = "Repackages the ONNX Runtime jar with only this host's natives, for the installer."
+    val ort = configurations.runtimeClasspath.map { cp -> cp.filter { isOnnxRuntimeJar(it) } }
+    from(ort.map { jars -> jars.map { zipTree(it) } }) {
+        exclude { e ->
+            val p = e.relativePath.pathString
+            p.startsWith("ai/onnxruntime/native/") && (
+                p.contains(".dSYM") ||
+                    p.removePrefix("ai/onnxruntime/native/").substringBefore('/').let { d -> d.isNotEmpty() && d != onnxRuntimeHostDir }
+                )
+        }
+    }
+    archiveFileName.set(ort.map { jars -> jars.singleOrNull()?.let { stagedJarName(it) } ?: "onnxruntime-host.jar" })
+    destinationDirectory.set(layout.buildDirectory.dir("onnxruntime-host"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 /** The flat directory jpackage packages: our jar plus every runtime dependency. */
 val jpackageInput by tasks.registering(Sync::class) {
     group = "distribution"
     description = "Stages the app jar and its runtime dependencies for jpackage."
     from(tasks.jar)
-    from(configurations.runtimeClasspath) { eachFile { qualifyDuplicateJarName() } }
+    from(configurations.runtimeClasspath) {
+        eachFile { qualifyDuplicateJarName() }
+        // __LIVE_CAMERA_EFFECTS_2026_12_02__ replaced by its host-only copy, same name.
+        exclude { isOnnxRuntimeJar(it.file) }
+    }
+    from(onnxRuntimeHostJar)
     // The JNI library rides in the SAME flat directory as the jars, because that directory
     // becomes `$APPDIR` in the installed app and is what the launcher's java.library.path
     // points at. Only the host's own shared-library extension is taken: a Linux .so staged

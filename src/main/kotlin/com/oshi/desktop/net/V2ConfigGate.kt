@@ -247,6 +247,13 @@ class V2ConfigGate(
         const val CAP_GROUP_V2 = 1 shl 1
 
         /**
+         * __ADV_CHAT_PRIVACY_2026_11_26__ "reads `🛡ADV_PRIVACY🛡`" (iOS
+         * `RatchetHealSignal.Caps.advancedPrivacy`, Android `GroupLegacyCompat.CAP_ADVANCED_PRIVACY`,
+         * same value). MY_CAPS 14 → 30; republished once by the caps-drift check.
+         */
+        const val CAP_ADVANCED_PRIVACY = com.oshi.desktop.msg.AdvancedPrivacyPolicy.CAP_ADVANCED_PRIVACY
+
+        /**
          * __V2_PADDING_2026_11_09__ What this build announces in its bundles: v2 groups, and
          * "strips v2 plaintext padding" (shared `V2Padding.CAP_PADDING`, iOS `Caps.padding`).
          * Not the resend-list bit: this client keeps no unreadable-id store (see V2Router).
@@ -254,7 +261,11 @@ class V2ConfigGate(
          * a changed value is republished once by `V2Router.publishBundleIfNeeded` (caps drift).
          */
         const val MY_CAPS = CAP_GROUP_V2 or com.oshi.messenger.network.v2.V2Padding.CAP_PADDING or
-            com.oshi.messenger.network.v2.V2Padding.CAP_MEDIA_PADDING
+            com.oshi.messenger.network.v2.V2Padding.CAP_MEDIA_PADDING or CAP_ADVANCED_PRIVACY or
+            // __V2_PQ_HYBRID_2026_11_30__ "answers post-quantum X3DH"; its arrival is what makes an
+            // already-published install republish once (caps drift) and so announce its pqPreKey.
+            // True even with the kill switch off: we still ANSWER hybrid first messages then.
+            com.oshi.messenger.network.v2.V2PostQuantum.CAP_PQ_X3DH
 
         fun isGroupLegacyCompatActive(flag: Boolean?, nowMs: Long): Boolean =
             flag == true && nowMs < GROUP_LEGACY_COMPAT_SUNSET_MS

@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "你想學什麼？",
+  "desktop.tour.pick_sub": "選一項：我們在真實視窗中告訴你該點哪裡。",
+  "desktop.tour.show_me": "示範給我看",
+  "desktop.tour.learned": "已學會",
+  "desktop.tour.later": "稍後",
+  "desktop.tour.click": "點擊 %@。",
+  "desktop.tour.open_chat": "開啟一個聊天。",
+  "desktop.tour.price_type": "輸入 @ 和大寫代碼：Apple 是 @AAPL，比特幣是 @BTC。",
+  "desktop.tour.insert": "幫我輸入 %@",
+  "desktop.tour.nudge": "點擊醒目提示的區域",
+  "desktop.tour.exit": "結束導覽",
+  "desktop.tour.lost": "找不到？我們可以重新開始。",
+  "desktop.tour.show_again": "再示範一次",
+  "desktop.tour.needs_chat": "這需要一個聊天。請先新增聯絡人，再回來。",
+  "desktop.tour.done_title": "做得好！",
+  "desktop.tour.done_add": "對方接受後，就會出現在你的聊天清單中。",
+  "desktop.tour.done_generic": "現在你可以自己操作了。",
+  "desktop.tour.next_lesson": "下一課",
+  "desktop.tour.keys_next": "Enter：下一步 · Esc：離開",
+  "desktop.tour.keys_exit": "Esc：離開導覽"
+}

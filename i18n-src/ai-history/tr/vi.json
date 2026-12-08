@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Mô hình",
+  "desktop.ai.models.add": "Thêm mô hình…",
+  "desktop.ai.models.in_folder": "Trong thư mục mô hình của OSHI",
+  "desktop.ai.models.remove_delete": "%@ nằm trong thư mục mô hình của OSHI: gỡ nó sẽ xóa tệp khỏi máy tính này.",
+  "desktop.ai.models.remove_unlink": "OSHI sẽ quên %@. Bản thân tệp vẫn ở nguyên chỗ cũ.",
+  "desktop.ai.models.deleted": "Đã xóa %@.",
+  "desktop.ai.models.unlinked": "Đã gỡ %@ khỏi OSHI. Tệp không bị động đến.",
+  "desktop.ai.chat.rename": "Đổi tên",
+  "desktop.ai.chat.delete": "Xóa cuộc trò chuyện",
+  "desktop.ai.chat.delete_confirm": "Xóa “%@”? Các cuộc trò chuyện chỉ được lưu trên máy tính này."
+}

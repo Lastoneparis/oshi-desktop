@@ -40,6 +40,23 @@ object ScreenCapturePreference {
      */
     val effective: Boolean get() = StrictMode.captureProtected(enabled)
 
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ A conversation with advanced chat privacy on is on
+     * screen. Like strict mode it can only ADD protection; unlike it, it does not change the
+     * setting the user sees (that row keeps saying what THEY chose).
+     */
+    @Volatile var advancedPrivacyOnScreen: Boolean = false
+        private set
+
+    /** What the windows actually get: the setting (or strict mode), or a protected chat on screen. */
+    val windowProtected: Boolean get() = effective || advancedPrivacyOnScreen
+
+    fun setAdvancedPrivacyOnScreen(on: Boolean) {
+        if (advancedPrivacyOnScreen == on) return
+        advancedPrivacyOnScreen = on
+        listeners.forEach { runCatching { it(enabled) } }
+    }
+
     @Volatile private var file: File? = null
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Boolean) -> Unit>()
 

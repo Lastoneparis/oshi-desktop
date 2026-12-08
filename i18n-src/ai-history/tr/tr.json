@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Modeller",
+  "desktop.ai.models.add": "Model ekle…",
+  "desktop.ai.models.in_folder": "OSHI'nin model klasöründe",
+  "desktop.ai.models.remove_delete": "%@ OSHI'nin model klasöründe: kaldırmak dosyayı bu bilgisayardan siler.",
+  "desktop.ai.models.remove_unlink": "OSHI %@ modelini unutacak. Dosyanın kendisi olduğu yerde kalır.",
+  "desktop.ai.models.deleted": "%@ silindi.",
+  "desktop.ai.models.unlinked": "%@ OSHI'den kaldırıldı. Dosyaya dokunulmadı.",
+  "desktop.ai.chat.rename": "Yeniden adlandır",
+  "desktop.ai.chat.delete": "Sohbeti sil",
+  "desktop.ai.chat.delete_confirm": "“%@” silinsin mi? Sohbetler yalnızca bu bilgisayarda tutulur."
+}

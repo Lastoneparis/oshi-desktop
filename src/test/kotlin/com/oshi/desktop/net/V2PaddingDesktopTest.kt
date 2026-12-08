@@ -87,7 +87,7 @@ class V2PaddingDesktopTest {
 
     @Test
     fun `this build announces padding in its bundle`() {
-        assertEquals(14, V2ConfigGate.MY_CAPS)   // __MEDIA_PADDING_2026_11_10__ + CAP_MEDIA_PADDING (8)
+        assertEquals(62, V2ConfigGate.MY_CAPS)   // __MEDIA_PADDING_2026_11_10__ + CAP_MEDIA_PADDING (8), __ADV_CHAT_PRIVACY_2026_11_26__ + 16, __V2_PQ_HYBRID_2026_11_30__ CAP_PQ_X3DH (32)
         assertTrue((V2ConfigGate.MY_CAPS and V2Padding.CAP_PADDING) != 0)
     }
 

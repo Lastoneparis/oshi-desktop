@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "聊天",
+  "desktop.feed.switch_feed": "動態",
+  "desktop.feed.privacy": "在這台電腦上用你已有的訊息產生：不傳送任何內容，不做任何排序，可離線使用。",
+  "desktop.feed.empty_title": "你的動態是空的",
+  "desktop.feed.empty_no_posts_title": "還沒有貼文",
+  "desktop.feed.empty_body": "動態會把你所在頻道的貼文依時間由新到舊匯成一條資訊流。",
+  "desktop.feed.open_channel": "開啟頻道",
+  "desktop.feed.post_options": "%@ 的選項",
+  "desktop.feed.mute": "在動態中隱藏",
+  "desktop.feed.report": "檢舉頻道",
+  "desktop.feed.unread": "未讀",
+  "desktop.feed.post_a11y": "來自 %1$@ 的貼文，%2$@",
+  "desktop.feed.hidden_count": "動態中已隱藏：%d",
+  "desktop.feed.manage": "管理",
+  "desktop.feed.hidden_title": "在動態中隱藏的頻道",
+  "desktop.feed.show": "在動態中顯示",
+  "desktop.feed.end": "這台電腦上的內容就是這些了。"
+}

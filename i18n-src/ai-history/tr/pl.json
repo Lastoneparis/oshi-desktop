@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Modele",
+  "desktop.ai.models.add": "Dodaj model…",
+  "desktop.ai.models.in_folder": "W folderze modeli OSHI",
+  "desktop.ai.models.remove_delete": "%@ jest w folderze modeli OSHI: usunięcie go skasuje plik z tego komputera.",
+  "desktop.ai.models.remove_unlink": "OSHI zapomni o %@. Sam plik zostanie tam, gdzie jest.",
+  "desktop.ai.models.deleted": "Usunięto %@.",
+  "desktop.ai.models.unlinked": "%@ usunięto z OSHI. Plik nie został naruszony.",
+  "desktop.ai.chat.rename": "Zmień nazwę",
+  "desktop.ai.chat.delete": "Usuń czat",
+  "desktop.ai.chat.delete_confirm": "Usunąć „%@”? Czaty są przechowywane tylko na tym komputerze."
+}

@@ -1,0 +1,591 @@
+{
+  "name": "OSHI Feed v2 — For you ranking (FEED_V2_SPEC.md B.2)",
+  "version": 1,
+  "writtenBy": "Android agent, feat/feed-v2-android, 2026-12-08",
+  "rules": {
+    "candidates": "trending page (rank = 0-based index) then new page (rank = 0-based index); dedupe by handle:n keeping the first copy; a post in both lists has BOTH ranks",
+    "base": "1/(1+trendingRank) if the post is in the trending list, else 0.3/(1+newRank)",
+    "interest": "min(6, 1 + sum of weights[t] over the DISTINCT set post.tags ∪ channel.topics); missing tag = 0",
+    "near": "1.5 if user point is set AND channel.geo is a valid geohash AND haversine(user, centre(geo)) <= 50 km (R = 6371.0 km), else 1",
+    "fresh": "1/(1 + ageHours/48), ageHours = max(0, now - (listedAt ?? createdAt)) / 3600000 (fractional)",
+    "score": "base * interest * near * fresh",
+    "order": "score desc, then (listedAt ?? createdAt) desc, then handle asc, then n asc",
+    "diversity": "greedy over the ordered list: if the last two emitted posts share a handle, emit the first remaining post of a DIFFERENT handle (if none remains, emit the next one anyway); otherwise emit the first remaining",
+    "weights": "already the effective profile (followed tags = 3.0); decay/caps are tested separately (see 'profile')"
+  },
+  "now": 1796000000000,
+  "user": {
+    "lat": 46.5197,
+    "lon": 6.6323
+  },
+  "weights": {
+    "crypto": 3.0,
+    "privacy": 3.0,
+    "btc": 1.0,
+    "food": 1.5,
+    "lora": 0.5,
+    "news": 0.2
+  },
+  "trending": [
+    {
+      "handle": "btc_daily",
+      "n": 40,
+      "createdAt": 1795982000000,
+      "listedAt": 1795982000000,
+      "tags": [
+        "btc",
+        "markets"
+      ],
+      "channel": {
+        "handle": "btc_daily",
+        "topics": [
+          "crypto",
+          "finance"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "btc_daily",
+      "n": 39,
+      "createdAt": 1795967600000,
+      "listedAt": 1795967600000,
+      "tags": [
+        "btc"
+      ],
+      "channel": {
+        "handle": "btc_daily",
+        "topics": [
+          "crypto",
+          "finance"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "btc_daily",
+      "n": 38,
+      "createdAt": 1795949600000,
+      "listedAt": 1795949600000,
+      "tags": [
+        "eth"
+      ],
+      "channel": {
+        "handle": "btc_daily",
+        "topics": [
+          "crypto",
+          "finance"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "worldnews",
+      "n": 812,
+      "createdAt": 1795992800000,
+      "listedAt": 1795992800000,
+      "tags": [
+        "ukraine"
+      ],
+      "channel": {
+        "handle": "worldnews",
+        "topics": [
+          "news"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "lausanne_events",
+      "n": 7,
+      "createdAt": 1795928000000,
+      "listedAt": 1795928000000,
+      "tags": [
+        "concert",
+        "jazz"
+      ],
+      "channel": {
+        "handle": "lausanne_events",
+        "topics": [
+          "events",
+          "local"
+        ],
+        "geo": "u0k8"
+      }
+    },
+    {
+      "handle": "memes_ch",
+      "n": 101,
+      "createdAt": 1795996400000,
+      "listedAt": 1795996400000,
+      "tags": [
+        "lol"
+      ],
+      "channel": {
+        "handle": "memes_ch",
+        "topics": [
+          "humour"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "privacy_lab",
+      "n": 15,
+      "createdAt": 1795892000000,
+      "listedAt": 1795892000000,
+      "tags": [
+        "privacy",
+        "e2ee"
+      ],
+      "channel": {
+        "handle": "privacy_lab",
+        "topics": [
+          "privacy",
+          "tech"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "btc_daily",
+      "n": 37,
+      "createdAt": 1795989200000,
+      "listedAt": 1795989200000,
+      "tags": [
+        "btc"
+      ],
+      "channel": {
+        "handle": "btc_daily",
+        "topics": [
+          "crypto",
+          "finance"
+        ],
+        "geo": null
+      }
+    }
+  ],
+  "new": [
+    {
+      "handle": "memes_ch",
+      "n": 101,
+      "createdAt": 1795996400000,
+      "listedAt": 1795996400000,
+      "tags": [
+        "lol"
+      ],
+      "channel": {
+        "handle": "memes_ch",
+        "topics": [
+          "humour"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "geneva_food",
+      "n": 3,
+      "createdAt": 1795994600000,
+      "listedAt": 1795994600000,
+      "tags": [
+        "food",
+        "brunch"
+      ],
+      "channel": {
+        "handle": "geneva_food",
+        "topics": [
+          "food"
+        ],
+        "geo": "u0hq"
+      }
+    },
+    {
+      "handle": "btc_daily",
+      "n": 37,
+      "createdAt": 1795989200000,
+      "listedAt": 1795989200000,
+      "tags": [
+        "btc"
+      ],
+      "channel": {
+        "handle": "btc_daily",
+        "topics": [
+          "crypto",
+          "finance"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "worldnews",
+      "n": 812,
+      "createdAt": 1795992800000,
+      "listedAt": 1795992800000,
+      "tags": [
+        "ukraine"
+      ],
+      "channel": {
+        "handle": "worldnews",
+        "topics": [
+          "news"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "lisbon_mesh",
+      "n": 12,
+      "createdAt": 1795985600000,
+      "listedAt": 1795985600000,
+      "tags": [
+        "mesh",
+        "lora"
+      ],
+      "channel": {
+        "handle": "lisbon_mesh",
+        "topics": [
+          "tech",
+          "privacy"
+        ],
+        "geo": "eycs"
+      }
+    },
+    {
+      "handle": "archive_ch",
+      "n": 2,
+      "createdAt": 1778698400000,
+      "listedAt": 1795978400000,
+      "tags": [
+        "history"
+      ],
+      "channel": {
+        "handle": "archive_ch",
+        "topics": [
+          "education"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "zurich_tech",
+      "n": 55,
+      "createdAt": 1795971200000,
+      "listedAt": 1795971200000,
+      "tags": [
+        "ai",
+        "privacy"
+      ],
+      "channel": {
+        "handle": "zurich_tech",
+        "topics": [
+          "tech"
+        ],
+        "geo": "u0qj"
+      }
+    },
+    {
+      "handle": "btc_daily",
+      "n": 40,
+      "createdAt": 1795982000000,
+      "listedAt": 1795982000000,
+      "tags": [
+        "btc",
+        "markets"
+      ],
+      "channel": {
+        "handle": "btc_daily",
+        "topics": [
+          "crypto",
+          "finance"
+        ],
+        "geo": null
+      }
+    },
+    {
+      "handle": "cats",
+      "n": 9,
+      "createdAt": 1795748000000,
+      "listedAt": 1795748000000,
+      "tags": [
+        "cats"
+      ],
+      "channel": {
+        "handle": "cats",
+        "topics": [],
+        "geo": null
+      }
+    },
+    {
+      "handle": "lausanne_events",
+      "n": 6,
+      "createdAt": 1795820000000,
+      "listedAt": 1795820000000,
+      "tags": [
+        "market"
+      ],
+      "channel": {
+        "handle": "lausanne_events",
+        "topics": [
+          "events",
+          "local"
+        ],
+        "geo": "u0k8"
+      }
+    }
+  ],
+  "expectedRankedBeforeDiversity": [
+    "btc_daily:40",
+    "btc_daily:39",
+    "btc_daily:38",
+    "btc_daily:37",
+    "geneva_food:3",
+    "privacy_lab:15",
+    "worldnews:812",
+    "lisbon_mesh:12",
+    "lausanne_events:7",
+    "memes_ch:101",
+    "zurich_tech:55",
+    "archive_ch:2",
+    "lausanne_events:6",
+    "cats:9"
+  ],
+  "expected": [
+    "btc_daily:40",
+    "btc_daily:39",
+    "geneva_food:3",
+    "btc_daily:38",
+    "btc_daily:37",
+    "privacy_lab:15",
+    "worldnews:812",
+    "lisbon_mesh:12",
+    "lausanne_events:7",
+    "memes_ch:101",
+    "zurich_tech:55",
+    "archive_ch:2",
+    "lausanne_events:6",
+    "cats:9"
+  ],
+  "debugScores": {
+    "btc_daily:40": {
+      "score": 4.528301887,
+      "base": 1.0,
+      "interest": 5.0,
+      "near": 1.0,
+      "fresh": 0.90566,
+      "distanceKm": null
+    },
+    "btc_daily:39": {
+      "score": 2.105263158,
+      "base": 0.5,
+      "interest": 5.0,
+      "near": 1.0,
+      "fresh": 0.842105,
+      "distanceKm": null
+    },
+    "btc_daily:38": {
+      "score": 1.032258065,
+      "base": 0.333333,
+      "interest": 4.0,
+      "near": 1.0,
+      "fresh": 0.774194,
+      "distanceKm": null
+    },
+    "btc_daily:37": {
+      "score": 0.588235294,
+      "base": 0.125,
+      "interest": 5.0,
+      "near": 1.0,
+      "fresh": 0.941176,
+      "distanceKm": null
+    },
+    "geneva_food:3": {
+      "score": 0.363636364,
+      "base": 0.15,
+      "interest": 2.5,
+      "near": 1.0,
+      "fresh": 0.969697,
+      "distanceKm": 55.82472
+    },
+    "privacy_lab:15": {
+      "score": 0.351648352,
+      "base": 0.142857,
+      "interest": 4.0,
+      "near": 1.0,
+      "fresh": 0.615385,
+      "distanceKm": null
+    },
+    "worldnews:812": {
+      "score": 0.288,
+      "base": 0.25,
+      "interest": 1.2,
+      "near": 1.0,
+      "fresh": 0.96,
+      "distanceKm": null
+    },
+    "lisbon_mesh:12": {
+      "score": 0.249230769,
+      "base": 0.06,
+      "interest": 4.5,
+      "near": 1.0,
+      "fresh": 0.923077,
+      "distanceKm": 1535.835933
+    },
+    "lausanne_events:7": {
+      "score": 0.211764706,
+      "base": 0.2,
+      "interest": 1.0,
+      "near": 1.5,
+      "fresh": 0.705882,
+      "distanceKm": 10.228961
+    },
+    "memes_ch:101": {
+      "score": 0.163265306,
+      "base": 0.166667,
+      "interest": 1.0,
+      "near": 1.0,
+      "fresh": 0.979592,
+      "distanceKm": null
+    },
+    "zurich_tech:55": {
+      "score": 0.146938776,
+      "base": 0.042857,
+      "interest": 4.0,
+      "near": 1.0,
+      "fresh": 0.857143,
+      "distanceKm": 177.803748
+    },
+    "archive_ch:2": {
+      "score": 0.044444444,
+      "base": 0.05,
+      "interest": 1.0,
+      "near": 1.0,
+      "fresh": 0.888889,
+      "distanceKm": null
+    },
+    "lausanne_events:6": {
+      "score": 0.022040816,
+      "base": 0.03,
+      "interest": 1.0,
+      "near": 1.5,
+      "fresh": 0.489796,
+      "distanceKm": 10.228961
+    },
+    "cats:9": {
+      "score": 0.013559322,
+      "base": 0.033333,
+      "interest": 1.0,
+      "near": 1.0,
+      "fresh": 0.40678,
+      "distanceKm": null
+    }
+  },
+  "geohash": [
+    {
+      "geohash": "u0k8",
+      "centre": [
+        46.494140625,
+        6.50390625
+      ],
+      "distanceKmFromUser": 10.229,
+      "near": true
+    },
+    {
+      "geohash": "u0hq",
+      "centre": [
+        46.142578125,
+        6.15234375
+      ],
+      "distanceKmFromUser": 55.825,
+      "near": false
+    },
+    {
+      "geohash": "u0qj",
+      "centre": [
+        47.373046875,
+        8.61328125
+      ],
+      "distanceKmFromUser": 177.804,
+      "near": false
+    },
+    {
+      "geohash": "eycs",
+      "centre": [
+        38.759765625,
+        -8.96484375
+      ],
+      "distanceKmFromUser": 1535.836,
+      "near": false
+    },
+    {
+      "encode": {
+        "lat": 46.5197,
+        "lon": 6.6323,
+        "precision": 3
+      },
+      "geohash": "u0k"
+    },
+    {
+      "encode": {
+        "lat": 46.5197,
+        "lon": 6.6323,
+        "precision": 4
+      },
+      "geohash": "u0k8"
+    },
+    {
+      "encode": {
+        "lat": -33.8688,
+        "lon": 151.2093,
+        "precision": 4
+      },
+      "geohash": "r3gx"
+    }
+  ],
+  "profile": {
+    "rules": "followed tags weigh 3.0 fixed (never decay). Learned weights: join +1.5 per channel tag/topic, open comments/comment/share +0.5 per post tag/topic; every learned weight capped at 5.0. Decay: learned weights x0.9 per WHOLE elapsed day (floor((now - lastDecay)/86400000)), dropped when < 0.05; lastDecay advances by those whole days.",
+    "start": {
+      "followed": [
+        "crypto"
+      ],
+      "learned": {
+        "btc": 4.8,
+        "food": 1.5,
+        "lora": 0.06,
+        "crypto": 1.0
+      },
+      "lastDecay": 1795722800000
+    },
+    "now": 1796000000000,
+    "events": [
+      {
+        "type": "engage",
+        "tags": [
+          "btc",
+          "markets"
+        ]
+      },
+      {
+        "type": "join",
+        "tags": [
+          "food",
+          "local"
+        ]
+      }
+    ],
+    "expectedAfterDecayThenEvents": {
+      "btc": 3.9992,
+      "crypto": 0.729,
+      "food": 2.5935,
+      "local": 1.5,
+      "markets": 0.5
+    },
+    "expectedEffective": {
+      "btc": 3.9992,
+      "crypto": 3.0,
+      "food": 2.5935,
+      "local": 1.5,
+      "markets": 0.5
+    },
+    "expectedLastDecay": 1795982000000
+  }
+}

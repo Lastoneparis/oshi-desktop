@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "ماذا تريد أن تتعلم؟",
+  "desktop.tour.pick_sub": "اختر درسًا: نُريك أين تنقر، في النافذة الحقيقية.",
+  "desktop.tour.show_me": "أرني",
+  "desktop.tour.learned": "تم التعلّم",
+  "desktop.tour.later": "لاحقًا",
+  "desktop.tour.click": "انقر على %@.",
+  "desktop.tour.open_chat": "افتح محادثة.",
+  "desktop.tour.price_type": "اكتب @ ثم رمزًا بأحرف كبيرة: ‎@AAPL لشركة Apple، ‎@BTC للبيتكوين.",
+  "desktop.tour.insert": "اكتب %@ عنّي",
+  "desktop.tour.nudge": "انقر على المنطقة المميّزة",
+  "desktop.tour.exit": "إنهاء الجولة",
+  "desktop.tour.lost": "لا تجده؟ يمكننا البدء من جديد.",
+  "desktop.tour.show_again": "أرني مرة أخرى",
+  "desktop.tour.needs_chat": "يتطلب هذا محادثة. أضف شخصًا أولًا ثم عُد.",
+  "desktop.tour.done_title": "أحسنت!",
+  "desktop.tour.done_add": "عندما يقبلون، يظهرون في محادثاتك.",
+  "desktop.tour.done_generic": "يمكنك فعلها بنفسك الآن.",
+  "desktop.tour.next_lesson": "الدرس التالي",
+  "desktop.tour.keys_next": "Enter: التالي · Esc: خروج",
+  "desktop.tour.keys_exit": "Esc: الخروج من الجولة"
+}

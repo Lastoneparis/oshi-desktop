@@ -108,6 +108,10 @@ fun runUiCli(args: Array<String>) {
     AppearanceSettings.attach(home)
     // __MERGED_CHATS_2026_11_18__ before the vault opens: "fresh profile" = no key vault yet.
     ChatListSettings.attach(home)
+    // __FIRST_RUN_GUIDE_2026_12_02__ also before the vault: a NEW profile gets the guide once.
+    com.oshi.desktop.ui.components.FirstRunGuide.attach(home)
+    // __LIVE_CAMERA_EFFECTS_2026_12_02__ the camera's last look.
+    com.oshi.desktop.media.effects.CameraEffectsSettings.attach(home)
     // __DESKTOP_SETTINGS_2027__ language / text size / default wallpaper, before any window.
     DisplaySettings.attach(home)
     // __DESKTOP_PRIVACY_PARITY_2027__ last seen / photo / contacts-only calls / forward & copy.
@@ -127,7 +131,14 @@ fun runUiCli(args: Array<String>) {
 
     // __O_BUBBLE_MASCOT_2026_11_16__ Logo → waving O bubble while the vault opens and the
     // window builds. It closes itself when any window of ours opens; see LaunchSplash.
-    if (!args.contains(LoginItem.HIDDEN_FLAG)) LaunchSplash.show()
+    //
+    // __N11_STRAIGHT_TO_CHATS_2026_12_02__ No longer shown by default (tester: "open straight on
+    // the chat list, no intermediate window"): the card was a second window that came up, waved,
+    // and was replaced by the real one. The main window now opens directly on the chat list;
+    // the app lock (if the user set a passcode) still covers it first, and the first-run identity
+    // / passphrase windows are unchanged — they are choices, not splash. `--splash` keeps it
+    // available for anyone who wants it back.
+    if (args.contains(SPLASH_FLAG) && !args.contains(LoginItem.HIDDEN_FLAG)) LaunchSplash.show()
 
     val store = SecretStore.detectFor(File(home, KeyVault.FILE_NAME))
     // __NO_KEYRING_PASSPHRASE_WINDOW_2026_11_21__ no OS key store and no OSHI_PASSPHRASE: ask in a
@@ -251,6 +262,9 @@ fun runUiCli(args: Array<String>) {
         client.stop()
     }
 }
+
+/** __N11_STRAIGHT_TO_CHATS_2026_12_02__ opt back in to the launch splash. */
+internal const val SPLASH_FLAG = "--splash"
 
 private fun flag(args: Array<String>, name: String): String? {
     val i = args.indexOf(name)

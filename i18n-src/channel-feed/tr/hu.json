@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Csevegések",
+  "desktop.feed.switch_feed": "Hírfolyam",
+  "desktop.feed.privacy": "Ezen a számítógépen készül a már meglévő üzeneteidből: semmit nem küld el, semmit nem rangsorol, és offline is működik.",
+  "desktop.feed.empty_title": "A hírfolyamod üres",
+  "desktop.feed.empty_no_posts_title": "Még nincsenek bejegyzések",
+  "desktop.feed.empty_body": "A hírfolyam egyetlen folyamba gyűjti a csatornáid bejegyzéseit, a legújabbal kezdve.",
+  "desktop.feed.open_channel": "Csatorna megnyitása",
+  "desktop.feed.post_options": "%@ beállításai",
+  "desktop.feed.mute": "Némítás a hírfolyamban",
+  "desktop.feed.report": "Csatorna jelentése",
+  "desktop.feed.unread": "Olvasatlan",
+  "desktop.feed.post_a11y": "Bejegyzés: %1$@, %2$@",
+  "desktop.feed.hidden_count": "Elrejtve a hírfolyamból: %d",
+  "desktop.feed.manage": "Kezelés",
+  "desktop.feed.hidden_title": "Elrejtve a hírfolyamból",
+  "desktop.feed.show": "Megjelenítés a hírfolyamban",
+  "desktop.feed.end": "Ennyi van ezen a számítógépen."
+}

@@ -543,7 +543,15 @@ class ControlPayloadWireFormatTest {
                 "literal, the way every other one is.",
             declared, shipped.size,
         )
-        val mine = ControlPrefix.catalog.map { it.prefix to it.kind.name }
+        // __ADV_CHAT_PRIVACY_2026_11_26__ `🛡ADV_PRIVACY🛡` landed on iOS in release/ios-1.4.9
+        // (d65bcc8ce), which this tree's sibling `OSHI/` predates. Against an iOS tree WITHOUT the
+        // entry, only that one entry is set aside; against one WITH it (measured on 26/11 with
+        // -PoshiIosRootOverride=~/oshi-wt/release-ios-149/OSHI) the comparison is entry for entry,
+        // position included. Remove this once the sibling tree carries it.
+        val iosHasAdvPrivacy = shipped.any { it.first == ControlPrefix.ADV_PRIVACY }
+        val mine = ControlPrefix.catalog
+            .filter { iosHasAdvPrivacy || it.prefix != ControlPrefix.ADV_PRIVACY }
+            .map { it.prefix to it.kind.name }
         assertEquals(
             "The desktop control-payload catalog has drifted from iOS's. A partial catalog is " +
                 "how a control payload starts rendering as raw JSON on exactly one surface.",

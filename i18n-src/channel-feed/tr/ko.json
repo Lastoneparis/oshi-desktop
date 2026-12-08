@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "채팅",
+  "desktop.feed.switch_feed": "피드",
+  "desktop.feed.privacy": "이미 가진 메시지로 이 컴퓨터에서 만들어집니다: 아무것도 전송되지 않고, 순위도 매기지 않으며, 오프라인에서도 작동합니다.",
+  "desktop.feed.empty_title": "피드가 비어 있습니다",
+  "desktop.feed.empty_no_posts_title": "아직 게시물이 없습니다",
+  "desktop.feed.empty_body": "피드는 참여한 채널의 게시물을 최신순으로 하나의 흐름에 모아 보여 줍니다.",
+  "desktop.feed.open_channel": "채널 열기",
+  "desktop.feed.post_options": "%@ 옵션",
+  "desktop.feed.mute": "피드에서 숨기기",
+  "desktop.feed.report": "채널 신고",
+  "desktop.feed.unread": "읽지 않음",
+  "desktop.feed.post_a11y": "%1$@ 게시물, %2$@",
+  "desktop.feed.hidden_count": "피드에서 숨김: %d",
+  "desktop.feed.manage": "관리",
+  "desktop.feed.hidden_title": "피드에서 숨김",
+  "desktop.feed.show": "피드에 표시",
+  "desktop.feed.end": "이 컴퓨터에 있는 것은 이게 전부입니다."
+}

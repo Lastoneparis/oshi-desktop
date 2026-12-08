@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Modellek",
+  "desktop.ai.models.add": "Modell hozzáadása…",
+  "desktop.ai.models.in_folder": "Az OSHI modellmappájában",
+  "desktop.ai.models.remove_delete": "%@ az OSHI modellmappájában van: az eltávolítása törli a fájlt erről a számítógépről.",
+  "desktop.ai.models.remove_unlink": "Az OSHI elfelejti ezt: %@. Maga a fájl a helyén marad.",
+  "desktop.ai.models.deleted": "%@ törölve.",
+  "desktop.ai.models.unlinked": "%@ eltávolítva az OSHI-ból. A fájlhoz nem nyúltunk.",
+  "desktop.ai.chat.rename": "Átnevezés",
+  "desktop.ai.chat.delete": "Csevegés törlése",
+  "desktop.ai.chat.delete_confirm": "Törlöd ezt: „%@”? A csevegések csak ezen a számítógépen vannak tárolva."
+}

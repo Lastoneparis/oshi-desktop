@@ -49,6 +49,12 @@ class CallScreenModel(
     },
     private val clock: () -> Long = System::currentTimeMillis,
     /**
+     * __N3_CALL_TIMER_2026_12_02__ A MONOTONIC clock in milliseconds for the call duration. The
+     * wall clock ([clock]) moves when NTP corrects it or the user changes the time zone/date, and
+     * the timer then jumped (or stalled at 0:00 after a backwards step). Anchored at CONNECT.
+     */
+    private val monoClock: () -> Long = CallTimer::monoNowMs,
+    /**
      * __CALL_PARITY_2026_09_23__ An incoming call ended unanswered — the desktop's missed-call
      * notification (iOS gets it from CallKit's Recents). `label` is for the UI only.
      */
@@ -75,6 +81,11 @@ class CallScreenModel(
         /** __CALL_WAKE_2026_11_22__ OUTGOING only: when ringback started (for the 6 s grace). */
         val ringingSinceMs: Long? = null,
         val connectedAtMs: Long? = null,
+        /**
+         * __N3_CALL_TIMER_2026_12_02__ [CallTimer.monoNowMs] at the moment the call CONNECTED
+         * (never at ringing). When present, the duration is measured on it, not on [connectedAtMs].
+         */
+        val connectedAtMonoMs: Long? = null,
         val muted: Boolean = false,
         val audio: Audio = Audio.NONE,
         val framesSent: Long = 0,
@@ -127,6 +138,18 @@ class CallScreenModel(
         val voiceEffect: CallVoiceEffects.Effect = CallDevices.defaultVoiceEffect(),
     ) {
         fun durationSeconds(nowMs: Long): Long = connectedAtMs?.let { ((nowMs - it) / 1000).coerceAtLeast(0) } ?: 0
+
+        /**
+         * __N3_CALL_TIMER_2026_12_02__ The live duration: on the monotonic anchor when there is
+         * one, else (fixtures, a screen built before connect) on the wall clock.
+         */
+        fun elapsedMs(wallNowMs: Long, monoNowMs: Long): Long = when {
+            connectedAtMonoMs != null -> (monoNowMs - connectedAtMonoMs).coerceAtLeast(0)
+            connectedAtMs != null -> (wallNowMs - connectedAtMs).coerceAtLeast(0)
+            else -> 0
+        }
+
+        fun liveDurationSeconds(wallNowMs: Long, monoNowMs: Long): Long = elapsedMs(wallNowMs, monoNowMs) / 1000
     }
 
     private val lock = Any()
@@ -353,6 +376,7 @@ class CallScreenModel(
                         phase = Phase.CONNECTED,
                         callId = event.callId,
                         connectedAtMs = it.connectedAtMs ?: clock(),
+                        connectedAtMonoMs = it.connectedAtMonoMs ?: monoClock(),
                         audio = if (event.noAudio) Audio.NONE else Audio.CONNECTING,
                     )
                 }
@@ -389,7 +413,7 @@ class CallScreenModel(
         publish()
         val s = finished ?: return
         if (!s.outgoing && screen?.endedKey == catalogKey("call.missed")) runCatching { onMissedCall(event.peer, s.label) }
-        val duration = if (event.wasConnected) s.durationSeconds(now) else 0
+        val duration = if (event.wasConnected) s.liveDurationSeconds(now, monoClock()) else 0
         recordSummary(event.peer, CallSummary.forEndedCall(s.outgoing, event.wasConnected, event.reason, duration), s.outgoing)
         if (event.wasConnected) {
             afterCall(event.callId, event.peer, duration, s.problem == null && event.reason != CallEndReason.NETWORK_ERROR)
@@ -469,4 +493,19 @@ interface CallRinger {
             override fun stop() {}
         }
     }
+}
+
+/**
+ * __N3_CALL_TIMER_2026_12_02__ The call timer's clock and tick. Pure so it is tested.
+ */
+object CallTimer {
+    /** Monotonic milliseconds (System.nanoTime): never steps with the wall clock. */
+    fun monoNowMs(): Long = System.nanoTime() / 1_000_000L
+
+    /**
+     * How long to wait before the next repaint so it lands just after the next WHOLE second of
+     * the call. A plain `delay(1000)` drifts by the frame and scheduling time each tick, so the
+     * label showed one second twice and then skipped one (0:59 -> 1:01) about once a minute.
+     */
+    fun msToNextSecond(elapsedMs: Long): Long = 1_000L - (elapsedMs.coerceAtLeast(0) % 1_000L) + 15L
 }

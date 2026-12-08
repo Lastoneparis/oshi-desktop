@@ -77,7 +77,8 @@ object WindowCaptureGuard {
         if (w == null || !w.isDisplayable) return
         val u = user32 ?: return
         val hwnd = runCatching { Native.getComponentPointer(w) }.getOrNull() ?: return
-        val protect = ScreenCapturePreference.effective
+        // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ also while a protected conversation is on screen.
+        val protect = ScreenCapturePreference.windowProtected
         lastApplied = affinities(protect).firstOrNull { runCatching { u.SetWindowDisplayAffinity(hwnd, it) }.getOrDefault(false) }
         dwm?.let { d ->
             val v = IntByReference(if (protect) 1 else 0)

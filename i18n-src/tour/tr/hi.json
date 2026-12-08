@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "आप क्या सीखना चाहते हैं?",
+  "desktop.tour.pick_sub": "एक चुनें: हम असली विंडो में दिखाएँगे कि कहाँ क्लिक करना है।",
+  "desktop.tour.show_me": "दिखाइए",
+  "desktop.tour.learned": "सीख लिया",
+  "desktop.tour.later": "बाद में",
+  "desktop.tour.click": "%@ पर क्लिक करें।",
+  "desktop.tour.open_chat": "कोई चैट खोलें।",
+  "desktop.tour.price_type": "@ और बड़े अक्षरों में एक सिंबल लिखें: Apple के लिए @AAPL, बिटकॉइन के लिए @BTC.",
+  "desktop.tour.insert": "मेरे लिए %@ लिखें",
+  "desktop.tour.nudge": "हाइलाइट की गई जगह पर क्लिक करें",
+  "desktop.tour.exit": "टूर से बाहर निकलें",
+  "desktop.tour.lost": "नहीं मिल रहा? फिर से शुरू करते हैं।",
+  "desktop.tour.show_again": "फिर से दिखाइए",
+  "desktop.tour.needs_chat": "इसके लिए एक चैट चाहिए। पहले किसी को जोड़ें, फिर वापस आएँ।",
+  "desktop.tour.done_title": "बहुत बढ़िया!",
+  "desktop.tour.done_add": "जब वे स्वीकार करेंगे, वे आपकी चैट में दिखेंगे।",
+  "desktop.tour.done_generic": "अब आप खुद कर सकते हैं।",
+  "desktop.tour.next_lesson": "अगला पाठ",
+  "desktop.tour.keys_next": "Enter: अगला · Esc: बाहर निकलें",
+  "desktop.tour.keys_exit": "Esc: टूर से बाहर निकलें"
+}

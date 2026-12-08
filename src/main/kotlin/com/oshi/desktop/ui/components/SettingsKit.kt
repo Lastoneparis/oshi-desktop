@@ -21,6 +21,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,7 +95,7 @@ fun SettingsCard(
             title,
             style = OshiTheme.typography.labelLarge,
             color = Ink.soft,
-            modifier = Modifier.padding(start = OshiTheme.sm, bottom = OshiTheme.xs),
+            modifier = Modifier.settingsHighlight(title).padding(start = OshiTheme.sm, bottom = OshiTheme.xs),
         )
     }
     Column(
@@ -201,6 +203,7 @@ private fun SettingsRowShell(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .settingsHighlight(title)
             .background(if (hovered.value && onClick != null) OshiTheme.surface.atMostAlpha(0.6f) else Color.Transparent)
             .let { if (onClick != null) it.focusRing(OshiTheme.radiusSm).clickable(source, null, onClick = onClick) else it }
             .padding(horizontal = OshiTheme.lg, vertical = OshiTheme.md),
@@ -324,3 +327,31 @@ fun MascotEmptyState(mascot: String, title: String, body: String, modifier: Modi
         )
     }
 }
+
+/**
+ * __N2_SETTINGS_SEARCH_2026_12_02__ The row or card a settings search opened
+ * ([SettingsNavigation.highlight] == [title]) scrolls into view and flashes in the brand tint
+ * for ~2.5 s, then the highlight clears itself.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.settingsHighlight(title: String): Modifier {
+    val on = SettingsNavigation.highlight == title
+    val requester = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        if (on) 0.18f else 0f, androidx.compose.animation.core.tween(400), label = HIGHLIGHT_LABEL,
+    )
+    androidx.compose.runtime.LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        kotlinx.coroutines.delay(120)
+        runCatching { requester.bringIntoView() }
+        kotlinx.coroutines.delay(2_400)
+        if (SettingsNavigation.highlight == title) SettingsNavigation.highlight = null
+    }
+    return this
+        .bringIntoViewRequester(requester)
+        .background(OshiTheme.brand.copy(alpha = alpha))
+}
+
+/** Animation label (a tooling id, never shown). */
+private const val HIGHLIGHT_LABEL = "settings-search-highlight"

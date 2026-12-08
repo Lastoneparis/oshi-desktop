@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Conversații",
+  "desktop.feed.switch_feed": "Flux",
+  "desktop.feed.privacy": "Creat pe acest computer din mesajele pe care le ai deja: nimic nu este trimis, nimic nu este clasat și funcționează offline.",
+  "desktop.feed.empty_title": "Fluxul tău este gol",
+  "desktop.feed.empty_no_posts_title": "Nicio postare încă",
+  "desktop.feed.empty_body": "Fluxul adună postările canalelor tale într-un singur șir, cele mai noi primele.",
+  "desktop.feed.open_channel": "Deschide canalul",
+  "desktop.feed.post_options": "Opțiuni pentru %@",
+  "desktop.feed.mute": "Ascunde în flux",
+  "desktop.feed.report": "Raportează canalul",
+  "desktop.feed.unread": "Necitit",
+  "desktop.feed.post_a11y": "Postare de la %1$@, %2$@",
+  "desktop.feed.hidden_count": "Ascunse din flux: %d",
+  "desktop.feed.manage": "Gestionează",
+  "desktop.feed.hidden_title": "Ascunse din flux",
+  "desktop.feed.show": "Afișează în flux",
+  "desktop.feed.end": "Asta e tot ce există pe acest computer."
+}

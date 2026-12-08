@@ -30,7 +30,11 @@ import java.util.concurrent.atomic.AtomicReference
  * themselves expects a mirror.
  */
 class CameraSession(
-    private val openCamera: () -> VideoSource = { CameraCapture(WIDTH, HEIGHT, VideoNoteFormat.FPS) },
+    // __LIVE_CAMERA_EFFECTS_2026_12_02__ the Effects panel's look is baked into every frame,
+    // so the preview, the photo and the clip are the same picture.
+    private val openCamera: () -> VideoSource = {
+        com.oshi.desktop.media.effects.CameraEffectsSettings.wrapForCamera(CameraCapture(WIDTH, HEIGHT, VideoNoteFormat.FPS))
+    },
     private val workDir: File = DesktopPaths.file(MediaVault.SCRATCH_DIR_NAME),
     private val microphone: () -> AudioRecorder? = {
         AudioRecorder(

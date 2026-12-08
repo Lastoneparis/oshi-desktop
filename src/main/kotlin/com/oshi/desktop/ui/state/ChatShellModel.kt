@@ -163,14 +163,20 @@ class ChatShellModel(
     private var commentDraft: String = ""
     private var commentReplyTo: String? = null
     private var commentBusy: Boolean = false
-    /** __GROUP_PARITY_2026_09_23__ group id → member key → typing-until (epoch ms). */
-    private val groupTyping = HashMap<String, HashMap<String, Long>>()
+    /** __N12_LIST_TYPING_2026_12_02__ who is typing, shared by the list rows and the thread. */
+    private val typingStore = TypingStore()
     private var busy: Boolean = false
     private var notice: Notice? = null
     /** __GROUP_INFO_SETTINGS_2026_11_20__ the public-link confirmation, and the link editor's state. */
     private var publicJoin: PublicJoinState? = null
     private var linkBusy: Boolean = false
     private var linkResult: LinkResult? = null
+    /** __CHANNEL_WEB_2026_11_26__ the "Public web preview" switch call in flight / its last refusal. */
+    private var webBusy: Boolean = false
+    private var webError: String? = null
+    /** __CHANNEL_WEB_2026_11_26__ the open "Web link" dialog, and a post a channel link asked to show. */
+    private var webLink: WebLinkState? = null
+    private var scrollTarget: Pair<String, String>? = null
     /** Account-pane outcome for the non-destructive V2 archive actions. */
     private var syncNotice: Notice? = null
     /** More-pane outcome for the encrypted `.oshiexport` export/import. */
@@ -179,7 +185,6 @@ class ChatShellModel(
     private var profileNotice: Notice? = null
     private var reach: Reach = Reach.UNKNOWN
     /** Direct-peer typing is transient UI state; control payloads are never stored as rows. */
-    private val typingUntilMs = HashMap<String, Long>()
     private val typingExpiry: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "oshi-typing-expiry").apply { isDaemon = true }
     }
@@ -545,6 +550,8 @@ class ChatShellModel(
             stopTyping = typingTarget
             typingTarget = null
             selectedId = id
+            if (scrollTarget?.first != id) scrollTarget = null   // __CHANNEL_WEB_2026_11_26__
+            if (leaving != id) webError = null
             pane = Pane.CONVERSATION
             draftText = ""
             replyTarget = null
@@ -1025,6 +1032,8 @@ class ChatShellModel(
         // __GROUP_INFO_SETTINGS_2026_11_20__ a PUBLIC group link (…/g/<handle>): looked up, then
         // confirmed in a dialog — never joined on paste alone (GROUP_INFO_SETTINGS_SPEC §3.1).
         if (com.oshi.desktop.group.GroupPublicLink.parse(raw) != null) { openPublicLink(raw); return }
+        // __CHANNEL_WEB_2026_11_26__ a channel web link (oshi://channel?h=&n=, …/c/<handle>[/<n>]).
+        if (com.oshi.desktop.group.ChannelWeb.parseLink(raw) != null) { openChannelLink(raw); return }
         // __GROUP_PARITY_2026_09_23__ a pasted or scanned GROUP invite joins the group instead.
         if (com.oshi.desktop.group.GroupInvite.parse(raw) != null) {
             val (outcome, gid) = client.joinGroupFromInvite(raw)
@@ -1515,6 +1524,12 @@ class ChatShellModel(
      * and the window says so before it asks for a place to save it.
      */
     fun exportConversation(id: String, target: File) {
+        // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ a protected conversation is never exported.
+        if (!com.oshi.desktop.msg.AdvancedPrivacyPolicy.exportAllowed(client.isAdvancedPrivacyOn(id))) {
+            synchronized(lock) { notice = Notice(t("desktop.adv_privacy.capture.title"), Severity.ERROR) }
+            publish()
+            return
+        }
         synchronized(lock) { busy = true; notice = null }
         publish()
         worker.execute {
@@ -1822,7 +1837,75 @@ class ChatShellModel(
             welcomeShown = client.groupWelcomeShown(g.groupId),
             linkBusy = linkBusy,
             linkResult = linkResult,
+            web = ChannelWebView(
+                busy = webBusy, error = webError,
+                pending = s.handle?.takeIf { admin && s.webPreview }?.let { h -> runCatching { client.channelWeb.pendingJobs(h) }.getOrDefault(0) } ?: 0,
+            ),
         )
+    }
+
+    // ================================================================ __CHANNEL_WEB_2026_11_26__
+
+    /** "Public web preview" on (server first, setting broadcast on success) or off (setting, then the queued purge). */
+    fun setGroupWebPreview(groupId: String, on: Boolean) {
+        synchronized(lock) { webBusy = on; webError = null }
+        publish()
+        worker.execute {
+            if (on) {
+                val r = runCatching { client.enableChannelWeb(groupId) }.getOrDefault(com.oshi.desktop.group.ChannelWebPublisher.EnableResult.FAILED)
+                synchronized(lock) {
+                    webBusy = false
+                    webError = when (r) {
+                        com.oshi.desktop.group.ChannelWebPublisher.EnableResult.OK -> null
+                        com.oshi.desktop.group.ChannelWebPublisher.EnableResult.NOT_REGISTERED -> t("desktop.cw.err_not_registered")
+                        com.oshi.desktop.group.ChannelWebPublisher.EnableResult.NOT_CONTROLLER -> t("desktop.cw.err_not_controller")
+                        com.oshi.desktop.group.ChannelWebPublisher.EnableResult.OFFLINE -> t("desktop.cw.err_offline")
+                        com.oshi.desktop.group.ChannelWebPublisher.EnableResult.FAILED -> t("desktop.cw.err_failed")
+                    }
+                }
+            } else {
+                runCatching { client.disableChannelWeb(groupId) }
+                synchronized(lock) { webBusy = false }
+            }
+            refresh()
+        }
+    }
+
+    fun setGroupWebIndexing(groupId: String, on: Boolean) = runGroupInfoChange("web") { client.setChannelWebIndexing(groupId, on) }
+
+    /** A post's "Web link": the dialog opens at once, its number is looked up on the worker. */
+    fun openWebLink(messageId: String) {
+        val gid = groupSelected() ?: return
+        val h = client.groupSettings(gid)?.takeIf { it.webPreviewActive }?.handle ?: return
+        val st = WebLinkState(gid, messageId, h, loading = true)
+        synchronized(lock) { webLink = st }
+        publish()
+        worker.execute {
+            val n = runCatching { client.resolveChannelWebN(gid, messageId) }.getOrNull()
+            synchronized(lock) { if (webLink?.messageId == messageId) webLink = st.copy(loading = false, n = n) }
+            publish()
+        }
+    }
+
+    fun dismissWebLink() { synchronized(lock) { webLink = null }; publish() }
+
+    /**
+     * `oshi://channel?h=&n=` / `https://oshi-messenger.com/c/<h>[/<n>]`: our channel → open it
+     * (and scroll to post n when it can be matched); otherwise the public `/g/<handle>` join flow.
+     */
+    fun openChannelLink(raw: String) {
+        val link = com.oshi.desktop.group.ChannelWeb.parseLink(raw) ?: return
+        val g = client.groupForChannelHandle(link.handle)
+        if (g == null) { openPublicLink(com.oshi.desktop.group.GroupPublicLink.link(link.handle)); return }
+        val gid = GroupIdentity.canonicalGroupId(g.groupId)
+        go(Destination.MESSAGES)
+        select(gid)
+        val n = link.n ?: return
+        worker.execute {
+            val id = client.channelWebMessageId(g.groupId, link.handle, n) ?: return@execute
+            synchronized(lock) { scrollTarget = gid to id }
+            publish()
+        }
     }
 
     fun setGroupType(groupId: String, type: com.oshi.desktop.group.GroupType) = runGroupInfoChange("type") { client.setGroupType(groupId, type) }
@@ -2043,6 +2126,12 @@ class ChatShellModel(
 
     /** Called on the poll thread for every inbound message. See THREADING. */
     fun onInbound(m: Message) {
+        // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ a quiet notice (iOS `isQuietNotice`, Android
+        // `neverNotifies`): drawn in the thread, never unread, never a notification.
+        if (com.oshi.desktop.msg.ControlPrefix.isQuietNotice(m.content)) {
+            publish()
+            return
+        }
         val shouldNotify: Boolean
         synchronized(lock) {
             // __HIDDEN_WINDOW_NOTIFY_2026_10_29__ "selected" only means "seen" while the
@@ -2215,40 +2304,19 @@ class ChatShellModel(
     private fun onControl(peer: String, event: ControlEvent) {
         // __GROUP_PARITY_2026_09_23__ in a group, WHO is typing (the sender is checked against the
         // authenticated envelope in OshiClient before this is called).
-        if (event is ControlEvent.Typing && kindOf(peer) == ConversationKind.GROUP) {
-            val who = event.payload.senderPublicKey
-            val expiresAt = System.currentTimeMillis() + TYPING_VISIBLE_MS
-            synchronized(lock) {
-                val m = groupTyping.getOrPut(peer) { HashMap() }
-                if (event.payload.isTyping) m[who] = expiresAt else m.remove(who)
-            }
-            if (event.payload.isTyping) typingExpiry.schedule({ publish() }, TYPING_VISIBLE_MS + 50, TimeUnit.MILLISECONDS)
-            publish()
-            return
-        }
+        // __N12_LIST_TYPING_2026_12_02__ both kinds go to the shared [typing] store, which the
+        // list rows read as well as the thread; the expiry repaint is scheduled just after it.
         if (event is ControlEvent.Typing) {
-            val expiresAt = System.currentTimeMillis() + TYPING_VISIBLE_MS
-            if (event.payload.isTyping) {
-                synchronized(lock) { typingUntilMs[peer] = expiresAt }
-                typingExpiry.schedule({ expireTyping(peer, expiresAt) }, TYPING_VISIBLE_MS, TimeUnit.MILLISECONDS)
-            } else {
-                synchronized(lock) { typingUntilMs.remove(peer) }
-            }
+            val group = kindOf(peer) == ConversationKind.GROUP
+            val exp = typingStore.set(peer, event.payload.isTyping, who = if (group) event.payload.senderPublicKey else null)
+            if (exp != null) typingExpiry.schedule({ if (typingStore.sweep()) publish() }, TypingStore.EXPIRY_MS + 50, TimeUnit.MILLISECONDS)
+            if (group) { publish(); return }
         }
         // Reactions/actions/receipts updated a row in the store too. Rebuild the selected
         // thread so an inbound control never waits for an unrelated message to repaint.
         publish()
     }
 
-    private fun expireTyping(peer: String, expectedExpiry: Long) {
-        val expired = synchronized(lock) {
-            if (typingUntilMs[peer] != expectedExpiry) false else {
-                typingUntilMs.remove(peer)
-                true
-            }
-        }
-        if (expired) publish()
-    }
 
     // ------------------------------------------------------------------ reachability
 
@@ -2292,6 +2360,9 @@ class ChatShellModel(
             state = built
             built
         }
+        // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ the window is capture-protected (Windows) while a
+        // protected conversation is the one on screen; released as soon as it is not.
+        runCatching { client.advancedPrivacy.setOnScreen(next.selectedId, next.thread?.advancedPrivacy == true) }
         onChange(next)
     }
 
@@ -2334,6 +2405,8 @@ class ChatShellModel(
                 groupType = groupDef?.type,
                 pinned = client.conversationPrefs.isPinned(summary.conversationId),
                 muted = groupDef?.isMuted == true || client.conversationPrefs.isMuted(summary.conversationId),
+                // __N12_LIST_TYPING_2026_12_02__
+                typing = typingStore.isTyping(summary.conversationId) { com.oshi.desktop.group.GroupIdentity.sameIdentity(it, client.address) },
             )
         }.let { list -> com.oshi.desktop.store.ConversationPreferences.pinnedFirst(list, client.conversationPrefs.pinnedIds()) { it.id } }
         val id = selectedId
@@ -2366,6 +2439,9 @@ class ChatShellModel(
                 // pin, which is both phones' rule. Nothing else may pin at all.
                 // __DESKTOP_OFFLINE_ONLY_2026_10_29__
                 offlineOnly = client.offlineOnly.isOfflineOnly(id),
+                // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__
+                advancedPrivacy = client.isAdvancedPrivacyOn(id),
+                advancedPrivacyOlder = if (kind == ConversationKind.GROUP) client.advancedPrivacyNonReaders(id).size else 0,
                 alive = if (kind == ConversationKind.DIRECT) AliveState.from(client.history(id)) else AliveState.NONE,
                 offlineOnlyConfirmed = if (!client.offlineOnly.isOfflineOnly(id)) null else
                     com.oshi.desktop.msg.OfflineOnlyPayload.confirmationSummary(
@@ -2425,11 +2501,9 @@ class ChatShellModel(
                     client.contacts.all().filterNot { it.blocked || it.address == id }
                         .map { GroupCandidateRow(it.address, it.label(short(it.address)), client.photos.get(it.address)) }
                 } else emptyList(),
-                typingNames = if (group == null) emptyList() else synchronized(lock) {
-                    val now = System.currentTimeMillis()
-                    groupTyping[id].orEmpty().filter { (k, until) -> until > now && !com.oshi.desktop.group.GroupIdentity.sameIdentity(k, client.address) }
-                        .keys.map(::senderLabel).sorted()
-                },
+                typingNames = if (group == null) emptyList() else
+                    typingStore.members(id) { com.oshi.desktop.group.GroupIdentity.sameIdentity(it, client.address) }
+                        .map(::senderLabel).sorted(),
                 groupCanEditInfo = group != null && client.canEditGroupInfo(id),
                 groupMuted = group?.isMuted == true || (group == null && client.conversationPrefs.isMuted(id)),
                 conversationPinned = client.conversationPrefs.isPinned(id),
@@ -2461,18 +2535,24 @@ class ChatShellModel(
                     client.contacts.get(id)?.verification == ContactStore.VerificationState.VERIFIED,
                 reach = if (kind == ConversationKind.DIRECT) reach else Reach.NOT_APPLICABLE,
                 reachLabel = reachLabel(if (kind == ConversationKind.DIRECT) reach else Reach.NOT_APPLICABLE),
-                peerTyping = kind == ConversationKind.DIRECT && (typingUntilMs[id] ?: 0L) > System.currentTimeMillis(),
+                peerTyping = kind == ConversationKind.DIRECT && typingStore.isTyping(id),
                 messages = client.history(id).let { rows ->
                     // __GROUP_COMMENTS_2026_11_21__ §2.12.6: a bar under every post of an Active group.
                     val active = group?.effectiveSettings?.commentsActive == true && !group.isDissolved
                     val counts = if (active) client.commentCounts(id) else emptyMap()
+                    // __CHANNEL_WEB_2026_11_26__ "Web link" on the admin posts of a channel on the web.
+                    val web = group?.effectiveSettings?.webPreviewActive == true && !group.isDissolved
+                    val feedAdmin = group != null && client.channelFeedInfo(id) != null
                     rows.map { m ->
-                        val r = row(m)
+                        val r = row(m).let { if (web && client.channelWebEligible(id, m)) it.copy(webLink = true) else it }
+                            // __FEED_V2_2026_12_08__ §B.6 admins of a public channel only.
+                            .let { if (feedAdmin) client.feedMark(id, m)?.let { f -> it.copy(feed = FeedRowMark(f.inFeed, f.supported)) } ?: it else it }
                         if (active && !m.isDeletedForEveryone && group!!.isAdmin(m.senderAddress)) {
                             r.copy(comments = counts[m.id.uppercase(java.util.Locale.ROOT)] ?: 0)
                         } else r
                     }
                 },
+                scrollToMessageId = scrollTarget?.takeIf { it.first == id }?.second,
                 commentThread = commentsFor?.takeIf { it.first == id && group != null }?.let { commentThreadView(group!!, it.second) },
                 composer = composerFor(id),
                 // __BOT_E2E_2026_09_23__ BOT_SEAL_SPEC.md §3: say how the LATEST bot post was
@@ -2541,7 +2621,78 @@ class ChatShellModel(
             busy = busy,
             notice = notice,
             publicJoin = publicJoin,
+            webLink = webLink,
         )
+    }
+
+    // ================================================================ __CHANNEL_FEED_DESKTOP_2026_12_04__
+
+    private val feedPrefs by lazy { com.oshi.desktop.store.FeedPreferences(File(client.home, com.oshi.desktop.store.FeedPreferences.FILE_NAME)) }
+
+    /** Channels hidden from the Feed on this computer ("Mute in Feed"). */
+    fun feedMuted(): Set<String> = feedPrefs.muted()
+
+    fun setFeedMuted(groupId: String, muted: Boolean) {
+        runCatching { feedPrefs.setMuted(groupId, muted) }
+        publish()
+    }
+
+    /**
+     * Everything the Feed draws, read from the local journals. Blocking (journal reads): call it
+     * off the UI thread. [ChannelFeed] does the choosing and the ordering; this only gathers.
+     */
+    fun feedSnapshot(): FeedSnapshot {
+        val self = client.address
+        val groups = runCatching { client.groups.all() }.getOrDefault(emptyList())
+        val muted = feedMuted()
+        val channels = ChannelFeed.channels(groups, self, muted) { gid -> runCatching { client.history(gid) }.getOrDefault(emptyList()) }
+        val byId = groups.associateBy { it.groupId }
+        val unreadNow = synchronized(lock) { HashMap(unread) }
+        val info = channels.associate { ch ->
+            val g = byId.getValue(ch.groupId)
+            val s = g.effectiveSettings
+            val comments = s.commentsActive && !g.isDissolved
+            ch.groupId to FeedChannelInfo(
+                groupId = g.groupId,
+                name = labelFor(g.groupId, ConversationKind.GROUP),
+                pictureBase64 = g.groupPictureBase64,
+                reactionsOff = s.reactionsOff,
+                allowedReactions = s.allowedReactions.takeIf { s.reactions == com.oshi.desktop.group.GroupSettings.ReactionMode.SOME },
+                commentCounts = if (comments) runCatching { client.commentCounts(g.groupId) }.getOrDefault(emptyMap()) else null,
+            )
+        }
+        val mutedChannels = groups.filter { it.groupId in muted && ChannelFeed.isChannel(it, self) }
+            .map { it.groupId to labelFor(it.groupId, ConversationKind.GROUP) }
+        return FeedSnapshot(
+            channels = channels,
+            info = info,
+            unreadIds = ChannelFeed.unreadIds(channels) { unreadNow[it] ?: 0 },
+            anyChannel = groups.any { ChannelFeed.isChannel(it, self) },
+            muted = mutedChannels,
+        )
+    }
+
+    /** One card per entry: the channel's own bubble row (+ its comment count when comments are on). */
+    fun feedCards(snapshot: FeedSnapshot, entries: List<ChannelFeed.Entry>): List<FeedCard> = entries.map { e ->
+        val ch = snapshot.info.getValue(e.groupId)
+        val r = row(e.message)
+        FeedCard(
+            key = e.groupId + "/" + e.message.id,
+            channel = ch,
+            row = ch.commentCounts?.let { r.copy(comments = it[e.message.id.uppercase(java.util.Locale.ROOT)] ?: 0) } ?: r,
+            unread = e.message.id in snapshot.unreadIds,
+        )
+    }
+
+    /** A reaction on a channel post from the Feed (the channel need not be open). */
+    fun reactInChannel(groupId: String, messageId: String, emoji: String) =
+        runGroupMessageAction { client.sendGroupReaction(groupId, messageId, emoji) }
+
+    /** "Open channel" / "N comments": the channel, and that post's comments when [postId] is given. */
+    fun openChannel(groupId: String, postId: String? = null) {
+        go(Destination.MESSAGES)
+        select(groupId)
+        if (postId != null) openComments(postId)
     }
 
     private fun row(m: Message): MessageRow {
@@ -2572,6 +2723,8 @@ class ChatShellModel(
             // through to `content`, which is why a stored poll printed as raw JSON — and that
             // is exactly what would happen again if `poll` were drawn and this line were not.
             com.oshi.desktop.msg.PollPayload.isPoll(m.content) -> ""
+            // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ drawn as a centred notice, never as the payload.
+            com.oshi.desktop.msg.AdvancedPrivacyPayload.isPayload(m.content) -> ""
             // __DESKTOP_1_6_PARITY__ a place draws a map card; a check-in its sentence.
             com.oshi.desktop.place.LocationPayload.decode(m.content.orEmpty()) != null -> ""
             com.oshi.desktop.msg.AliveCheckInPayload.isEvent(m.content.orEmpty()) -> "\uD83D\uDC93 " + ListPreview.of(m) { "" }.text
@@ -2579,6 +2732,9 @@ class ChatShellModel(
         },
         quote = env?.quote?.let(::quoteRow),
         forwardedFrom = env?.forwardedFrom,
+        advancedPrivacy = if (m.isDeletedForEveryone) null else com.oshi.desktop.msg.AdvancedPrivacyPayload.decode(m.content)?.let {
+            AdvancedPrivacyNoticeRow(on = it.on, actor = if (m.fromMe) null else senderLabel(m.senderAddress))
+        },
         // __MENTIONS_2026_09_23__ admitted targets; the bubble finds their `@name` in `body`.
         mentions = if (m.isDeletedForEveryone) emptyList() else m.mentions,
         // The bytes are on disk (PARITY.md row 0.15) and this window does not open them.
@@ -2628,6 +2784,32 @@ class ChatShellModel(
         viewOnce = m.isViewOnce,
         viewOnceOpened = m.viewOnceOpened,
     )
+    }
+
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ Turn advanced chat privacy on or off for the open
+     * conversation — 1:1 or group, any member. The client writes the local state first and
+     * stores our own notice row, so the thread shows it at once; the payload goes only to the
+     * participants that read it.
+     */
+    fun setAdvancedPrivacy(on: Boolean) {
+        val conv = synchronized(lock) { selectedId } ?: return
+        val kind = kindOf(conv)
+        if (kind != ConversationKind.DIRECT && kind != ConversationKind.GROUP) return
+        synchronized(lock) { busy = true; notice = null }
+        publish()
+        worker.execute {
+            val outcome = runCatching {
+                if (kind == ConversationKind.GROUP) client.setGroupAdvancedPrivacy(conv, on) else client.setAdvancedPrivacy(conv, on)
+            }
+            synchronized(lock) {
+                busy = false
+                notice = if (outcome.isFailure) {
+                    Notice(t("conv.n.change_failed", outcome.exceptionOrNull()?.message ?: t("conv.error.network")), Severity.ERROR)
+                } else null
+            }
+            publish()
+        }
     }
 
     /**
@@ -2793,6 +2975,7 @@ class ChatShellModel(
 
     /** The export's text for one row: the same decoding as the list preview, untruncated. */
     private fun previewOfFull(m: Message): String = when {
+        com.oshi.desktop.msg.AdvancedPrivacyPayload.isPayload(m.content) -> ListPreview.of(m) { "" }.text
         com.oshi.desktop.msg.ReplyEnvelope.isWrapped(m.content) ->
             com.oshi.desktop.msg.ReplyEnvelope.unwrap(m.content)?.content ?: m.content.orEmpty()
         com.oshi.desktop.msg.CallSummary.isCallSummary(m.content) -> com.oshi.desktop.msg.CallSummary.render(m.content!!) { t(it) }
@@ -3139,6 +3322,8 @@ data class ConversationRow(
     val unread: Int,
     /** __DESKTOP_1_6_PARITY__ what [preview] describes, drawn as a glyph before it. */
     val previewKind: ListPreview.Kind = ListPreview.Kind.TEXT,
+    /** __N12_LIST_TYPING_2026_12_02__ someone is typing here now: the row says "typing…" instead of [preview]. */
+    val typing: Boolean = false,
     /** __MENTIONS_2026_09_23__ an unseen message in this group mentions you. */
     val mentionedYou: Boolean = false,
     /** __GROUP_PARITY_2026_09_23__ a group's picture, drawn instead of the monogram. */
@@ -3197,6 +3382,33 @@ data class MediaItemRow(
     val fromMe: Boolean,
 )
 
+/** __CHANNEL_FEED_DESKTOP_2026_12_04__ What a Feed card needs to know about its channel. */
+data class FeedChannelInfo(
+    val groupId: String,
+    val name: String,
+    val pictureBase64: String?,
+    val reactionsOff: Boolean,
+    /** §2.3 "some": the admins' allowed set; null = any reaction. */
+    val allowedReactions: List<String>?,
+    /** Comment count per post id (UPPERCASE) when comments are on; null = no comments bar. */
+    val commentCounts: Map<String, Int>?,
+)
+
+/** __CHANNEL_FEED_DESKTOP_2026_12_04__ The Feed's source, gathered once per refresh. */
+data class FeedSnapshot(
+    val channels: List<ChannelFeed.Channel>,
+    val info: Map<String, FeedChannelInfo>,
+    val unreadIds: Set<String>,
+    /** The user is in at least one channel (muted ones included): decides the empty state. */
+    val anyChannel: Boolean,
+    /** Channels muted in the Feed (id, name), for "Hidden from Feed". */
+    val muted: List<Pair<String, String>>,
+) {
+    companion object { val EMPTY = FeedSnapshot(emptyList(), emptyMap(), emptySet(), false, emptyList()) }
+}
+
+data class FeedCard(val key: String, val channel: FeedChannelInfo, val row: MessageRow, val unread: Boolean)
+
 data class MessageRow(
     val id: String,
     val fromMe: Boolean,
@@ -3218,6 +3430,8 @@ data class MessageRow(
     /** __VIDEO_NOTE_2026_09_24__ draw [attachment] as a round video note (VIDEO_NOTE_SPEC §4). */
     /** __DESKTOP_POLLS_2026_10_29__ non-null when this row's payload is a `📊POLL📊`. */
     val poll: PollCardRow? = null,
+    /** 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ set when this row is an advanced-privacy notice (drawn centred). */
+    val advancedPrivacy: AdvancedPrivacyNoticeRow? = null,
     /** __DESKTOP_1_6_PARITY__ a shared place, drawn as a map card instead of a body. */
     val location: LocationCardRow? = null,
     val videoNote: Boolean = false,
@@ -3259,9 +3473,16 @@ data class MessageRow(
     val comments: Int? = null,
     /** __GROUP_RESEND_2026_11_25__ an own group message some members have not received yet. */
     val partialDelivery: PartialDeliveryRow? = null,
+    /** __CHANNEL_WEB_2026_11_26__ a channel post on the public web: offer "Web link". */
+    val webLink: Boolean = false,
+    /** __FEED_V2_2026_12_08__ an admin's channel post: "Post to Feed" / "Remove from Feed" + the "In Feed" badge. */
+    val feed: FeedRowMark? = null,
 )
 
 /** __GROUP_RESEND_2026_11_25__ "Sent to X of Y" + who is still waiting (tooltip) — click = Retry now. */
+/** 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ [actor] null = we switched it ("You turned on …"). */
+data class AdvancedPrivacyNoticeRow(val on: Boolean, val actor: String?)
+
 data class PartialDeliveryRow(val label: String, val detail: String, val gaveUp: Boolean)
 
 /**
@@ -3374,6 +3595,13 @@ data class ThreadView(
      * conversation is not restricted and there is nothing to report.
      */
     val offlineOnlyConfirmed: Pair<Int, Int>? = null,
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ advanced chat privacy is on in this conversation: others'
+     * media cannot be saved or opened outside OSHI, no export, no AI, capture-protected window.
+     */
+    val advancedPrivacy: Boolean = false,
+    /** Other participants on a build that will not apply it until they update (group info footer). */
+    val advancedPrivacyOlder: Int = 0,
     /** Group members typing right now (display names). */
     val typingNames: List<String> = emptyList(),
     /** __GROUP_PARITY_2026_09_23__ contacts a message may be forwarded to. */
@@ -3396,7 +3624,7 @@ data class ThreadView(
     val verified: Boolean,
     val reach: Reach,
     val reachLabel: String,
-    /** Ephemeral peer state, auto-cleared after [TYPING_VISIBLE_MS]. */
+    /** Ephemeral peer state, auto-cleared after [TypingStore.EXPIRY_MS]. */
     val peerTyping: Boolean,
     val messages: List<MessageRow>,
     val composer: ComposerState,
@@ -3414,9 +3642,10 @@ data class ThreadView(
     val groupSettings: GroupSettingsView? = null,
     /** __GROUP_COMMENTS_2026_11_21__ the comment thread open beside this group, if any. */
     val commentThread: CommentThreadView? = null,
+    /** __CHANNEL_WEB_2026_11_26__ a post a channel link asked to show (scrolled to once). */
+    val scrollToMessageId: String? = null,
 )
 
-private const val TYPING_VISIBLE_MS = 5_000L
 
 /** A group roster row is identity metadata, not a presence signal. */
 data class GroupMemberRow(
@@ -3534,6 +3763,8 @@ data class ShellState(
     val selfPictureBase64: String? = null,
     /** __GROUP_INFO_SETTINGS_2026_11_20__ a public link awaiting confirmation (GROUP_INFO_SETTINGS_SPEC §3.1). */
     val publicJoin: PublicJoinState? = null,
+    /** __CHANNEL_WEB_2026_11_26__ the "Web link" dialog of a channel post. */
+    val webLink: WebLinkState? = null,
 ) {
     companion object {
         fun empty(address: String, name: String) = ShellState(

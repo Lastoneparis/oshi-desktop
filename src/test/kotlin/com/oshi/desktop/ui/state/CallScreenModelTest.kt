@@ -34,6 +34,8 @@ class CallScreenModelTest {
 
     private val server = FakeCallServer()
     private var now = System.currentTimeMillis()
+    /** __N3_CALL_TIMER_2026_12_02__ the monotonic clock; null = follows [now]. */
+    private var mono: Long? = null
     private val direct = Executor { it.run() }
 
     @After
@@ -72,6 +74,7 @@ class CallScreenModelTest {
             afterCall = { callId, _, _, _ -> rated += callId },
             worker = direct,
             clock = { now },
+            monoClock = { mono ?: now },
             onMissedCall = { peer, _ -> missed += peer },
             onCallLive = { live += it },
         ).also { m -> lane.onEvent = m::onEvent }
@@ -108,6 +111,37 @@ class CallScreenModelTest {
 
         now += CallScreenModel.ENDED_SHOW_MS; b.model.tick(now)
         assertNull("the ended screen retires by itself", b.screen)
+    }
+
+    /**
+     * __N3_CALL_TIMER_2026_12_02__ The timer is anchored at CONNECT (not at the ring) and runs on
+     * the monotonic clock: a wall-clock step back of an hour during the call changes nothing.
+     */
+    @Test
+    fun theTimerStartsAtConnectAndIgnoresWallClockSteps() {
+        val a = Party(); val b = Party()
+        mono = 1_000_000L
+        a.lane.call(b.address, now)
+        now += 10; b.poll()
+        now += 20_000; mono = mono!! + 20_000 // rang for 20 s
+        b.model.answer()
+        assertEquals(Phase.CONNECTED, b.screen!!.phase)
+        assertEquals("ringing time is not call time", 0L, b.screen!!.liveDurationSeconds(now, mono!!))
+        now += 10; a.poll()
+        now += 65_000; mono = mono!! + 65_000 // 65 s really passed
+        assertEquals(65L, b.screen!!.liveDurationSeconds(now, mono!!))
+        assertEquals("a wall-clock step back of 1 h is ignored", 65L, b.screen!!.liveDurationSeconds(now - 3_600_000, mono!!))
+        a.lane.hangUp(nowMs = now)
+        now += 10; mono = mono!! + 10; b.poll()
+        assertEquals("📱CALL_SUMMARY📱📞↙️call.incoming|1:05", b.summaries.single().second)
+    }
+
+    @Test
+    fun theTimerRepaintLandsOnTheNextWholeSecond() {
+        assertEquals(1_015L, CallTimer.msToNextSecond(0))
+        assertEquals(16L, CallTimer.msToNextSecond(999))
+        assertEquals(515L, CallTimer.msToNextSecond(64_500))
+        assertEquals(1_015L, CallTimer.msToNextSecond(-5))
     }
 
     @Test

@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "무엇을 배우고 싶으세요?",
+  "desktop.tour.pick_sub": "하나를 고르세요: 실제 창에서 어디를 클릭할지 보여 드려요.",
+  "desktop.tour.show_me": "보여 주기",
+  "desktop.tour.learned": "배움",
+  "desktop.tour.later": "나중에",
+  "desktop.tour.click": "%@을(를) 클릭하세요.",
+  "desktop.tour.open_chat": "채팅을 여세요.",
+  "desktop.tour.price_type": "@와 대문자 기호를 입력하세요: Apple은 @AAPL, 비트코인은 @BTC.",
+  "desktop.tour.insert": "%@ 대신 입력",
+  "desktop.tour.nudge": "강조된 곳을 클릭하세요",
+  "desktop.tour.exit": "둘러보기 종료",
+  "desktop.tour.lost": "찾을 수 없나요? 처음부터 다시 해요.",
+  "desktop.tour.show_again": "다시 보여 주기",
+  "desktop.tour.needs_chat": "채팅이 필요해요. 먼저 누군가를 추가한 뒤 돌아오세요.",
+  "desktop.tour.done_title": "잘하셨어요!",
+  "desktop.tour.done_add": "상대가 수락하면 채팅 목록에 나타나요.",
+  "desktop.tour.done_generic": "이제 혼자서도 할 수 있어요.",
+  "desktop.tour.next_lesson": "다음 레슨",
+  "desktop.tour.keys_next": "Enter: 다음 · Esc: 종료",
+  "desktop.tour.keys_exit": "Esc: 둘러보기 종료"
+}

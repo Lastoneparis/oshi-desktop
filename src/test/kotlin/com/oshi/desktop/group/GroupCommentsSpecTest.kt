@@ -86,7 +86,8 @@ class GroupCommentsSpecTest {
         val g = definition()
         val ours = JSONObject(GroupUpdateWire.encodeDefinition(g)).getJSONObject("settings")
         val theirs = JSONObject(raw).getJSONObject("settings")
-        assertEquals(theirs.keySet(), ours.keySet())
+        // __CHANNEL_WEB_2026_11_26__ this vector predates `webPreview` / `webIndexing` (§2.13): emitted as false.
+        assertEquals(theirs.keySet() + "webPreview" + "webIndexing", ours.keySet())
         assertEquals(true, ours.get("comments"))
         // An admin edits something else (here: the welcome) on THIS build: comments survives.
         val edited = g.copy(settings = g.settings!!.copy(welcome = "new"), stateVersion = 9)

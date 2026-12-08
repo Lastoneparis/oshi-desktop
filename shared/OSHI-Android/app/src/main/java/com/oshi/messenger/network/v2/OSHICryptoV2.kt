@@ -109,28 +109,43 @@ object OSHICryptoV2 {
     fun x3dhInitiator(
         ik: X25519Pair, ek: X25519Pair,
         theirIkPub: ByteArray, theirSpkPub: ByteArray, theirOpkPub: ByteArray?,
-    ): ByteArray {
+    ): ByteArray = x3dhDeriveSK(x3dhInitiatorDHs(ik, ek, theirIkPub, theirSpkPub, theirOpkPub))
+
+    /**
+     * __V2_PQ_HYBRID_2026_11_30__ The DH1..DH4 outputs [x3dhInitiator] feeds the KDF, exposed so the
+     * hybrid derivation (`V2PostQuantum.deriveHybridSK`) mixes EXACTLY the same classical inputs.
+     */
+    fun x3dhInitiatorDHs(
+        ik: X25519Pair, ek: X25519Pair,
+        theirIkPub: ByteArray, theirSpkPub: ByteArray, theirOpkPub: ByteArray?,
+    ): List<ByteArray> {
         val dhs = mutableListOf(
             dh(ik.priv, theirSpkPub),  // DH1
             dh(ek.priv, theirIkPub),   // DH2
             dh(ek.priv, theirSpkPub),  // DH3
         )
         if (theirOpkPub != null) dhs.add(dh(ek.priv, theirOpkPub)) // DH4
-        return x3dhDeriveSK(dhs)
+        return dhs
     }
 
     /** Bob (responder) — recomputes the identical SK. opk null must match initiator. */
     fun x3dhResponder(
         ik: X25519Pair, spk: X25519Pair, opk: X25519Pair?,
         theirIkPub: ByteArray, theirEkPub: ByteArray,
-    ): ByteArray {
+    ): ByteArray = x3dhDeriveSK(x3dhResponderDHs(ik, spk, opk, theirIkPub, theirEkPub))
+
+    /** __V2_PQ_HYBRID_2026_11_30__ The responder's DH list, in the initiator's order. */
+    fun x3dhResponderDHs(
+        ik: X25519Pair, spk: X25519Pair, opk: X25519Pair?,
+        theirIkPub: ByteArray, theirEkPub: ByteArray,
+    ): List<ByteArray> {
         val dhs = mutableListOf(
             dh(spk.priv, theirIkPub),
             dh(ik.priv, theirEkPub),
             dh(spk.priv, theirEkPub),
         )
         if (opk != null) dhs.add(dh(opk.priv, theirEkPub))
-        return x3dhDeriveSK(dhs)
+        return dhs
     }
 
     // ---- Double Ratchet KDFs ------------------------------------------------

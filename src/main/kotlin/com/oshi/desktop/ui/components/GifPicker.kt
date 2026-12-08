@@ -186,6 +186,9 @@ fun GifPicker(
                         }) {
                             AnimatedGifImage(
                                 cacheKey = "giphy-preview:${item.id}", maxPx = cellPx, contentDescription = item.title.ifBlank { "GIF" },
+                                // __N1_GIF_BARE_2026_12_02__ fill the cell: a fitted GIF left a band of the
+                                // cell's surface around it that read as an outline.
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                                 load = { giphy.download(item.previewUrl, maxBytes = 2 * 1024 * 1024) },
                             )

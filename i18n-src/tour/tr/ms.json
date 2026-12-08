@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Apa yang anda mahu belajar?",
+  "desktop.tour.pick_sub": "Pilih satu: kami tunjukkan tempat untuk klik, dalam tetingkap sebenar.",
+  "desktop.tour.show_me": "Tunjukkan",
+  "desktop.tour.learned": "Sudah dipelajari",
+  "desktop.tour.later": "Nanti",
+  "desktop.tour.click": "Klik %@.",
+  "desktop.tour.open_chat": "Buka satu sembang.",
+  "desktop.tour.price_type": "Taip @ dan simbol dalam huruf besar: @AAPL untuk Apple, @BTC untuk bitcoin.",
+  "desktop.tour.insert": "Taipkan %@ untuk saya",
+  "desktop.tour.nudge": "Klik kawasan yang diserlahkan",
+  "desktop.tour.exit": "Keluar dari lawatan",
+  "desktop.tour.lost": "Tidak jumpa? Kita mula semula.",
+  "desktop.tour.show_again": "Tunjukkan lagi",
+  "desktop.tour.needs_chat": "Ini memerlukan sembang. Tambah seseorang dahulu, kemudian kembali.",
+  "desktop.tour.done_title": "Syabas!",
+  "desktop.tour.done_add": "Apabila mereka terima, mereka muncul dalam sembang anda.",
+  "desktop.tour.done_generic": "Kini anda boleh buat sendiri.",
+  "desktop.tour.next_lesson": "Pelajaran seterusnya",
+  "desktop.tour.keys_next": "Enter: seterusnya · Esc: keluar",
+  "desktop.tour.keys_exit": "Esc: keluar daripada lawatan"
+}

@@ -208,6 +208,13 @@ private fun CallDevicesMenu(onSwitchCamera: () -> Unit) {
                         devices.camera = it; tick++; onSwitchCamera()
                     }
                 }
+                // __LIVE_CAMERA_EFFECTS_2026_12_02__ the camera panel's look in calls — default off;
+                // applies from the next frame (the capture wrapper reads it per frame).
+                val fxOn = com.oshi.desktop.media.effects.CameraEffectsSettings.inCalls
+                DeviceItem(t("desktop.camera.calls.toggle"), fxOn) {
+                    com.oshi.desktop.media.effects.CameraEffectsSettings.setInCalls(!fxOn); tick++
+                }
+                MenuNote(t("desktop.camera.calls.hint"))
             }
         }
     }
@@ -247,7 +254,13 @@ private fun DeviceItem(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 fun CallMiniBar(screen: CallScreen, onRestore: () -> Unit, onHangUp: () -> Unit, nowMs: () -> Long = System::currentTimeMillis, modifier: Modifier = Modifier) = ProvideLocaleDirection {
     var now by remember { mutableStateOf(nowMs()) }
-    LaunchedEffect(screen.connectedAtMs) { while (true) { now = nowMs(); delay(1_000) } }
+    var mono by remember { mutableStateOf(com.oshi.desktop.ui.state.CallTimer.monoNowMs()) }
+    LaunchedEffect(screen.connectedAtMs, screen.connectedAtMonoMs) {
+        while (true) {
+            now = nowMs(); mono = com.oshi.desktop.ui.state.CallTimer.monoNowMs()
+            delay(com.oshi.desktop.ui.state.CallTimer.msToNextSecond(screen.elapsedMs(now, mono)))
+        }
+    }
     // __OLED_GLASS_2026_11_16__ The bar was `success` (#34C759 / #30D158) under white
     // text: about 2:1, the least legible line in the window. `callBar` is a green that
     // holds white at AA in light and dark; OLED draws a green-tinted glass strip instead.
@@ -271,7 +284,7 @@ fun CallMiniBar(screen: CallScreen, onRestore: () -> Unit, onHangUp: () -> Unit,
         Text(
             buildString {
                 append(screen.label)
-                if (screen.phase == Phase.CONNECTED) append("  ·  ").append(CallSummary.duration(screen.durationSeconds(now)))
+                if (screen.phase == Phase.CONNECTED) append("  ·  ").append(CallSummary.duration(screen.liveDurationSeconds(now, mono)))
                 if (screen.reconnecting) append("  ·  ").append(t("call.quality.reconnecting"))
             },
             fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
@@ -338,12 +351,17 @@ private fun StatusLine(
     if (screen.phase == Phase.CONNECTED) {
         // Its own one-second clock, so the rest of the window does not recompose per tick.
         var now by remember { mutableStateOf(nowMs()) }
-        LaunchedEffect(screen.connectedAtMs) {
-            while (true) { now = nowMs(); delay(1_000) }
+        var mono by remember { mutableStateOf(com.oshi.desktop.ui.state.CallTimer.monoNowMs()) }
+        // __N3_CALL_TIMER_2026_12_02__ monotonic, and each repaint lands on the call's next second.
+        LaunchedEffect(screen.connectedAtMs, screen.connectedAtMonoMs) {
+            while (true) {
+                now = nowMs(); mono = com.oshi.desktop.ui.state.CallTimer.monoNowMs()
+                delay(com.oshi.desktop.ui.state.CallTimer.msToNextSecond(screen.elapsedMs(now, mono)))
+            }
         }
         Spacer(Modifier.height(OshiTheme.xs))
         Text(
-            CallSummary.duration(screen.durationSeconds(now)),
+            CallSummary.duration(screen.liveDurationSeconds(now, mono)),
             fontSize = 17.sp,
             fontWeight = FontWeight.Medium,
             color = Color.White,

@@ -118,7 +118,7 @@ class SharedSourceTripwireTest {
             .takeWhile { !it.trimStart().startsWith(")") }
             .joinToString("\n")
         val androidFields = Regex("""val\s+(\w+)\s*:""").findAll(decl).map { it.groupValues[1] }.toList()
-        assertEquals("the declaration parser found the wrong number of fields", 6, androidFields.size)
+        assertEquals("the declaration parser found the wrong number of fields", 7, androidFields.size)
 
         // `$` NAMES ARE COMPILER OUTPUT, NOT DECLARATIONS — and this filter was added
         // because a real change made this guard go red for the wrong reason.

@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Què vols aprendre?",
+  "desktop.tour.pick_sub": "Tria'n una: et mostrem on has de fer clic, a la finestra real.",
+  "desktop.tour.show_me": "Mostra-m'ho",
+  "desktop.tour.learned": "Après",
+  "desktop.tour.later": "Més tard",
+  "desktop.tour.click": "Fes clic a %@.",
+  "desktop.tour.open_chat": "Obre un xat.",
+  "desktop.tour.price_type": "Escriu @ i un símbol en majúscules: @AAPL per a Apple, @BTC per a bitcoin.",
+  "desktop.tour.insert": "Escriu %@ per mi",
+  "desktop.tour.nudge": "Fes clic a la zona ressaltada",
+  "desktop.tour.exit": "Surt del tour",
+  "desktop.tour.lost": "No ho trobes? Podem tornar a començar.",
+  "desktop.tour.show_again": "Torna-m'ho a mostrar",
+  "desktop.tour.needs_chat": "Cal un xat. Afegeix primer algú i torna.",
+  "desktop.tour.done_title": "Molt bé!",
+  "desktop.tour.done_add": "Quan acceptin, apareixeran als teus xats.",
+  "desktop.tour.done_generic": "Ara ja ho saps fer sol.",
+  "desktop.tour.next_lesson": "Lliçó següent",
+  "desktop.tour.keys_next": "Retorn: següent · Esc: sortir",
+  "desktop.tour.keys_exit": "Esc: sortir del recorregut"
+}

@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "โมเดล",
+  "desktop.ai.models.add": "เพิ่มโมเดล…",
+  "desktop.ai.models.in_folder": "ในโฟลเดอร์โมเดลของ OSHI",
+  "desktop.ai.models.remove_delete": "%@ อยู่ในโฟลเดอร์โมเดลของ OSHI: การนำออกจะลบไฟล์ออกจากคอมพิวเตอร์เครื่องนี้",
+  "desktop.ai.models.remove_unlink": "OSHI จะลืม %@ ส่วนตัวไฟล์ยังอยู่ที่เดิม",
+  "desktop.ai.models.deleted": "ลบ %@ แล้ว",
+  "desktop.ai.models.unlinked": "นำ %@ ออกจาก OSHI แล้ว ไม่ได้แตะต้องไฟล์",
+  "desktop.ai.chat.rename": "เปลี่ยนชื่อ",
+  "desktop.ai.chat.delete": "ลบแชท",
+  "desktop.ai.chat.delete_confirm": "ลบ “%@” ไหม แชทจะเก็บไว้ในคอมพิวเตอร์เครื่องนี้เท่านั้น"
+}

@@ -39,6 +39,11 @@ class MessageBackup(
      * no vault (this one, or the process-wide one) media is simply not restored.
      */
     private val mediaVault: MediaVault? = null,
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ Conversations with advanced chat privacy on are left
+     * out of the export entirely — their messages and, with them, their conversation row.
+     */
+    private val isProtected: (conversationId: String) -> Boolean = { false },
 ) {
 
     data class ExportResult(
@@ -59,7 +64,10 @@ class MessageBackup(
     )
 
     /** Client wiring: the stores the window and the REPL both hold. */
-    constructor(client: OshiClient) : this(client.identity, client.messages, client.contacts, client.groups, client.mediaDir, client.mediaVault)
+    constructor(client: OshiClient) : this(
+        client.identity, client.messages, client.contacts, client.groups, client.mediaDir, client.mediaVault,
+        isProtected = { client.isAdvancedPrivacyOn(it) },
+    )
 
     private val v2 = DesktopExportV2(
         selfAddress = identity.userKey,
@@ -87,7 +95,11 @@ class MessageBackup(
     /** Writes the platform-neutral VERSION 2 payload (readable on iOS and Android too). */
     fun export(target: File, now: Instant = Instant.now()): ExportResult {
         val file = EncryptedMessageExport.withExtension(target)
-        val snapshot = store.snapshot()
+        val snapshot = store.snapshot().let { snap ->
+            snap.copy(messages = snap.messages.filter {
+                com.oshi.desktop.msg.AdvancedPrivacyPolicy.exportAllowed(isProtected(it.conversationId))
+            })
+        }
         val peers = snapshot.messages.map { ExportV2.canonicalKey(it.conversationId) }.toSet()
         val aliases = contacts?.all().orEmpty()
             .filter { ExportV2.canonicalKey(it.address) in peers }

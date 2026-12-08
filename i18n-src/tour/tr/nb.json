@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Hva vil du lære?",
+  "desktop.tour.pick_sub": "Velg én: vi viser deg hvor du skal klikke, i det ekte vinduet.",
+  "desktop.tour.show_me": "Vis meg",
+  "desktop.tour.learned": "Lært",
+  "desktop.tour.later": "Senere",
+  "desktop.tour.click": "Klikk på %@.",
+  "desktop.tour.open_chat": "Åpne en chat.",
+  "desktop.tour.price_type": "Skriv @ og et symbol med store bokstaver: @AAPL for Apple, @BTC for bitcoin.",
+  "desktop.tour.insert": "Skriv %@ for meg",
+  "desktop.tour.nudge": "Klikk på det uthevede stedet",
+  "desktop.tour.exit": "Avslutt omvisning",
+  "desktop.tour.lost": "Finner du det ikke? Vi kan begynne på nytt.",
+  "desktop.tour.show_again": "Vis igjen",
+  "desktop.tour.needs_chat": "Dette krever en chat. Legg til noen først, og kom tilbake.",
+  "desktop.tour.done_title": "Bra jobba!",
+  "desktop.tour.done_add": "Når de godtar, dukker de opp i chattene dine.",
+  "desktop.tour.done_generic": "Nå klarer du det selv.",
+  "desktop.tour.next_lesson": "Neste leksjon",
+  "desktop.tour.keys_next": "Enter: neste · Esc: avslutt",
+  "desktop.tour.keys_exit": "Esc: avslutt omvisningen"
+}

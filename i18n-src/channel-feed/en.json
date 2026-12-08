@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Chats",
+  "desktop.feed.switch_feed": "Feed",
+  "desktop.feed.privacy": "Built on this computer from messages you already have: nothing is sent, nothing is ranked, it works offline.",
+  "desktop.feed.empty_title": "Your Feed is empty",
+  "desktop.feed.empty_no_posts_title": "No posts yet",
+  "desktop.feed.empty_body": "Feed gathers the posts of the channels you are in, newest first, in one stream.",
+  "desktop.feed.open_channel": "Open channel",
+  "desktop.feed.post_options": "Options for %@",
+  "desktop.feed.mute": "Mute in Feed",
+  "desktop.feed.report": "Report channel",
+  "desktop.feed.unread": "Unread",
+  "desktop.feed.post_a11y": "Post from %1$@, %2$@",
+  "desktop.feed.hidden_count": "Hidden from Feed: %d",
+  "desktop.feed.manage": "Manage",
+  "desktop.feed.hidden_title": "Hidden from Feed",
+  "desktop.feed.show": "Show in Feed",
+  "desktop.feed.end": "That is everything on this computer."
+}

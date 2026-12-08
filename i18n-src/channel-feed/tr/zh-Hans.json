@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "聊天",
+  "desktop.feed.switch_feed": "动态",
+  "desktop.feed.privacy": "在这台电脑上用你已有的消息生成：不发送任何内容，不做任何排序，可离线使用。",
+  "desktop.feed.empty_title": "你的动态为空",
+  "desktop.feed.empty_no_posts_title": "还没有帖子",
+  "desktop.feed.empty_body": "动态会把你所在频道的帖子按时间从新到旧汇成一条信息流。",
+  "desktop.feed.open_channel": "打开频道",
+  "desktop.feed.post_options": "%@ 的选项",
+  "desktop.feed.mute": "在动态中隐藏",
+  "desktop.feed.report": "举报频道",
+  "desktop.feed.unread": "未读",
+  "desktop.feed.post_a11y": "来自 %1$@ 的帖子，%2$@",
+  "desktop.feed.hidden_count": "动态中已隐藏：%d",
+  "desktop.feed.manage": "管理",
+  "desktop.feed.hidden_title": "在动态中隐藏的频道",
+  "desktop.feed.show": "在动态中显示",
+  "desktop.feed.end": "这台电脑上的内容就是这些了。"
+}

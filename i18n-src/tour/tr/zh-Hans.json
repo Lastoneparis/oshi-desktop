@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "你想学什么？",
+  "desktop.tour.pick_sub": "选一项：我们在真实窗口中告诉你该点哪里。",
+  "desktop.tour.show_me": "演示给我看",
+  "desktop.tour.learned": "已学会",
+  "desktop.tour.later": "稍后",
+  "desktop.tour.click": "点击 %@。",
+  "desktop.tour.open_chat": "打开一个聊天。",
+  "desktop.tour.price_type": "输入 @ 和大写代码：Apple 是 @AAPL，比特币是 @BTC。",
+  "desktop.tour.insert": "帮我输入 %@",
+  "desktop.tour.nudge": "点击高亮区域",
+  "desktop.tour.exit": "退出引导",
+  "desktop.tour.lost": "找不到？我们可以重新开始。",
+  "desktop.tour.show_again": "再演示一次",
+  "desktop.tour.needs_chat": "这需要一个聊天。请先添加联系人，再回来。",
+  "desktop.tour.done_title": "做得好！",
+  "desktop.tour.done_add": "对方接受后，就会出现在你的聊天列表中。",
+  "desktop.tour.done_generic": "现在你可以自己操作了。",
+  "desktop.tour.next_lesson": "下一课",
+  "desktop.tour.keys_next": "Enter：下一步 · Esc：退出",
+  "desktop.tour.keys_exit": "Esc：退出引导"
+}

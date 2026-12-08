@@ -1,5 +1,6 @@
 package com.oshi.messenger.network.v2
 
+import com.oshi.messenger.network.encryption.PostQuantumKEM
 import com.oshi.messenger.network.v2.OSHICryptoV2.X25519Pair
 
 /**
@@ -20,37 +21,91 @@ object V2Session {
         val ephemeralKey: ByteArray,  // initiator ephemeral pub
         val signedPreKeyId: String,
         val oneTimePreKeyId: String?,
-    )
+        // __V2_PQ_HYBRID_2026_11_30__ Both null on a classical first message — which is every
+        // first message to a peer whose bundle has no PQ pre-key, and the only kind iOS sends.
+        val pqPreKeyId: String? = null,
+        val pqCiphertext: ByteArray? = null,  // X-Wing ciphertext (1120 B)
+    ) {
+        val isHybrid: Boolean get() = pqCiphertext != null
+    }
+
+    /**
+     * __V2_PQ_HYBRID_2026_11_30__ The two optional PQ fields of a wire / persisted `x3dh` object,
+     * read the same way by every codec (Android envelope + session store, desktop wire + session
+     * store). Absent, JSON null, empty or undecodable ⇒ null — a reader never drops a whole pull
+     * over them; a hybrid header with a damaged ciphertext simply fails to authenticate.
+     */
+    fun optPqPreKeyId(o: org.json.JSONObject): String? =
+        if (o.has("pqPreKeyId") && !o.isNull("pqPreKeyId")) o.optString("pqPreKeyId").takeIf { it.isNotEmpty() } else null
+
+    fun optPqCiphertext(o: org.json.JSONObject): ByteArray? {
+        if (!o.has("pqCiphertext") || o.isNull("pqCiphertext")) return null
+        val s = o.optString("pqCiphertext").takeIf { it.isNotEmpty() } ?: return null
+        return try { java.util.Base64.getDecoder().decode(s) } catch (_: IllegalArgumentException) { null }
+    }
 
     data class InitiatorInit(val state: OSHIRatchetV2.State, val x3dh: X3DHHeader)
 
-    /** Alice side, from a fetched (already signature-verified + TOFU'd) bundle. */
-    fun initiator(myIdentity: X25519Pair, bundle: FetchedBundle): InitiatorInit {
+    /**
+     * Alice side, from a fetched (already signature-verified + TOFU'd) bundle.
+     *
+     * __V2_PQ_HYBRID_2026_11_30__ Hybrid when the bundle carries a verified PQ pre-key and
+     * [allowPq] (the kill switch) is on; byte-for-byte the classical X3DH otherwise.
+     */
+    fun initiator(
+        myIdentity: X25519Pair,
+        bundle: FetchedBundle,
+        allowPq: Boolean = V2PostQuantum.ENABLED,
+    ): InitiatorInit {
         val ek = OSHICryptoV2.generateX25519()
-        val sk = OSHICryptoV2.x3dhInitiator(
+        val dhs = OSHICryptoV2.x3dhInitiatorDHs(
             ik = myIdentity, ek = ek,
             theirIkPub = bundle.identityKey,
             theirSpkPub = bundle.signedPreKey,
             theirOpkPub = bundle.oneTimePreKey,
         )
+        val pq = bundle.pqPreKey?.takeIf { allowPq }
+        val header: X3DHHeader
+        val sk: ByteArray
+        if (pq != null) {
+            val enc = PostQuantumKEM.encapsulate(pq.publicKey)
+            sk = V2PostQuantum.deriveHybridSK(dhs, enc.sharedSecret)
+            header = X3DHHeader(myIdentity.pub, ek.pub, bundle.signedPreKeyId, bundle.oneTimePreKeyId,
+                pqPreKeyId = pq.keyId, pqCiphertext = enc.ciphertext)
+        } else {
+            sk = OSHICryptoV2.x3dhDeriveSK(dhs)
+            header = X3DHHeader(myIdentity.pub, ek.pub, bundle.signedPreKeyId, bundle.oneTimePreKeyId)
+        }
         val state = OSHIRatchetV2.initAlice(sk, bundle.signedPreKey)
-        return InitiatorInit(
-            state,
-            X3DHHeader(myIdentity.pub, ek.pub, bundle.signedPreKeyId, bundle.oneTimePreKeyId),
-        )
+        return InitiatorInit(state, header)
     }
 
     /**
      * Bob side. `myOpk` must match the initiator's `oneTimePreKeyId` (null if they
      * had none / the pool was drained). Caller must only consume (burn) the OPK
      * AFTER the first message AEAD-verifies (iOS OPK-burn discipline).
+     *
+     * __V2_PQ_HYBRID_2026_11_30__ [myPq] is our PQ pre-key named by `x3dh.pqPreKeyId` (null when we
+     * hold none by that id). A hybrid header with no matching pre-key throws
+     * [V2PostQuantum.MissingPqPreKey]; a failed decapsulation throws — it is never retried classically.
      */
-    fun responder(myIdentity: X25519Pair, mySpk: X25519Pair, myOpk: X25519Pair?, x3dh: X3DHHeader): OSHIRatchetV2.State {
-        val sk = OSHICryptoV2.x3dhResponder(
+    fun responder(
+        myIdentity: X25519Pair, mySpk: X25519Pair, myOpk: X25519Pair?, x3dh: X3DHHeader,
+        myPq: V2PostQuantum.OwnPqPreKey? = null,
+    ): OSHIRatchetV2.State {
+        val dhs = OSHICryptoV2.x3dhResponderDHs(
             ik = myIdentity, spk = mySpk, opk = myOpk,
             theirIkPub = x3dh.identityKey,
             theirEkPub = x3dh.ephemeralKey,
         )
+        val ct = x3dh.pqCiphertext
+        val sk = if (ct != null) {
+            val own = myPq?.takeIf { it.keyId == x3dh.pqPreKeyId }
+                ?: throw V2PostQuantum.MissingPqPreKey("no PQ pre-key ${x3dh.pqPreKeyId?.take(8)}…")
+            V2PostQuantum.deriveHybridSK(dhs, PostQuantumKEM.decapsulate(ct, own.seed))
+        } else {
+            OSHICryptoV2.x3dhDeriveSK(dhs)
+        }
         return OSHIRatchetV2.initBob(sk, mySpk)
     }
 }

@@ -46,6 +46,15 @@ data class GroupSettings(
      * object WITHOUT this subkey would reset it to false on every receiver).
      */
     val comments: Boolean = false,
+    /**
+     * __CHANNEL_WEB_2026_11_26__ GROUP_INFO_SETTINGS_SPEC §2.13 / PUBLIC_CHANNEL_WEB_SPEC §9.1:
+     * "Public web preview" is on — the AUTHOR admin's device publishes a cleartext copy of each NEW
+     * channel post at oshi-messenger.com/c/<handle>. Same re-emit rule as [comments]: a settings
+     * object without it would turn the preview off on every receiver.
+     */
+    val webPreview: Boolean = false,
+    /** §2.13 "Allow search engines" (`searchIndexing` of `PUT /v2/c/<handle>`); only meaningful with [webPreview]. */
+    val webIndexing: Boolean = false,
 ) {
     enum class Visibility(val raw: String) { PRIVATE("private"), PUBLIC("public") }
     enum class ReactionMode(val raw: String) { ALL("all"), SOME("some"), NONE("none") }
@@ -55,6 +64,9 @@ data class GroupSettings(
     val commentsActive: Boolean get() = postPolicy == PostPolicy.ADMINS && comments
 
     val isPublic: Boolean get() = visibility == Visibility.PUBLIC && handle != null
+
+    /** §2.13 Active ⇔ [webPreview] AND channel mode AND a public handle (spec §1 hard rules). */
+    val webPreviewActive: Boolean get() = webPreview && postPolicy == PostPolicy.ADMINS && isPublic
 
     /** §2.3: may a member ADD [emoji] here? (`remove` is always accepted.) */
     fun allowsReaction(emoji: String): Boolean = when (reactions) {
@@ -109,6 +121,8 @@ data class GroupSettings(
                 adminDMs = (o.opt("adminDMs") as? Boolean) ?: true,
                 dissolved = (o.opt("dissolved") as? Boolean) ?: false,
                 comments = (o.opt("comments") as? Boolean) ?: false,
+                webPreview = (o.opt("webPreview") as? Boolean) ?: false,
+                webIndexing = (o.opt("webIndexing") as? Boolean) ?: false,
             )
         }
 
@@ -127,6 +141,8 @@ data class GroupSettings(
                 .bool("adminDMs", s.adminDMs)
                 .bool("dissolved", s.dissolved)
                 .bool("comments", s.comments)
+                .bool("webPreview", s.webPreview)
+                .bool("webIndexing", s.webIndexing)
                 .build()
 
         /** §3.2: 16 random bytes, base64url without padding (22 characters). */

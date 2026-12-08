@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Mit szeretnél megtanulni?",
+  "desktop.tour.pick_sub": "Válassz egyet: megmutatjuk a valódi ablakban, hová kattints.",
+  "desktop.tour.show_me": "Mutasd",
+  "desktop.tour.learned": "Megtanulva",
+  "desktop.tour.later": "Később",
+  "desktop.tour.click": "Kattints erre: %@.",
+  "desktop.tour.open_chat": "Nyiss meg egy csevegést.",
+  "desktop.tour.price_type": "Írd be a @ jelet és egy szimbólumot nagybetűvel: @AAPL az Apple, @BTC a bitcoin.",
+  "desktop.tour.insert": "Írd be helyettem: %@",
+  "desktop.tour.nudge": "Kattints a kiemelt területre",
+  "desktop.tour.exit": "Kilépés a bemutatóból",
+  "desktop.tour.lost": "Nem találod? Kezdhetjük elölről.",
+  "desktop.tour.show_again": "Mutasd újra",
+  "desktop.tour.needs_chat": "Ehhez csevegés kell. Előbb adj hozzá valakit, aztán gyere vissza.",
+  "desktop.tour.done_title": "Szép munka!",
+  "desktop.tour.done_add": "Amint elfogadják, megjelennek a csevegéseid között.",
+  "desktop.tour.done_generic": "Most már egyedül is megy.",
+  "desktop.tour.next_lesson": "Következő lecke",
+  "desktop.tour.keys_next": "Enter: tovább · Esc: kilépés",
+  "desktop.tour.keys_exit": "Esc: kilépés a bemutatóból"
+}

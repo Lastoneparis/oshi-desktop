@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Chats",
+  "desktop.feed.switch_feed": "Feed",
+  "desktop.feed.privacy": "Gemaakt op deze computer uit berichten die je al hebt: er wordt niets verstuurd, niets gerangschikt, en het werkt offline.",
+  "desktop.feed.empty_title": "Je feed is leeg",
+  "desktop.feed.empty_no_posts_title": "Nog geen berichten",
+  "desktop.feed.empty_body": "De feed bundelt de berichten van je kanalen in één stroom, nieuwste eerst.",
+  "desktop.feed.open_channel": "Kanaal openen",
+  "desktop.feed.post_options": "Opties voor %@",
+  "desktop.feed.mute": "Dempen in feed",
+  "desktop.feed.report": "Kanaal melden",
+  "desktop.feed.unread": "Ongelezen",
+  "desktop.feed.post_a11y": "Bericht van %1$@, %2$@",
+  "desktop.feed.hidden_count": "Verborgen in feed: %d",
+  "desktop.feed.manage": "Beheren",
+  "desktop.feed.hidden_title": "Verborgen in feed",
+  "desktop.feed.show": "Tonen in feed",
+  "desktop.feed.end": "Dat is alles op deze computer."
+}

@@ -274,6 +274,8 @@ class DesktopTranslationCompletenessTest {
             "Apple Intelligence",
             "OSHI Desktop",
             "Apple Watch",
+            // __LIVE_CAMERA_EFFECTS_2026_12_02__ the art movement's name, used as-is in fr/es/it/pt/ro/tr/vi…
+            "Pop art",
         )
 
         /**

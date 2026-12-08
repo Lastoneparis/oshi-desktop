@@ -216,6 +216,11 @@ class OshiClient(
      * under `"pinnedMessages"`, Android in the `pinned_messages` SharedPreferences). It is
      * NOT a local preference — see [PinnedMessageStore] for why that distinction matters.
      */
+    /** __N8_AI_HISTORY_2026_12_02__ the local AI chats, sealed at rest. */
+    val aiHistory = com.oshi.desktop.ai.AiHistoryStore(
+        File(home, com.oshi.desktop.ai.AiHistoryStore.FILE_NAME),
+        LocalDataKeys.derive(localDataRoot, LocalDataKeys.AI_HISTORY),
+    )
     val pinnedMessages = PinnedMessageStore(File(home, PinnedMessageStore.FILE_NAME), LocalDataKeys.derive(localDataRoot, LocalDataKeys.PINNED_MESSAGES))
 
     /**
@@ -237,6 +242,18 @@ class OshiClient(
     )
 
     val offlineOnly = OfflineOnlyStore(File(home, OfflineOnlyStore.FILE_NAME), LocalDataKeys.derive(localDataRoot, LocalDataKeys.OFFLINE_ONLY))
+
+    /**
+     * __ADV_CHAT_PRIVACY_2026_11_26__ Advanced chat privacy per conversation, and which peers
+     * read the payload. See [com.oshi.desktop.store.AdvancedPrivacyStore].
+     */
+    val advancedPrivacy = com.oshi.desktop.store.AdvancedPrivacyStore(
+        File(home, com.oshi.desktop.store.AdvancedPrivacyStore.FILE_NAME),
+        LocalDataKeys.derive(localDataRoot, LocalDataKeys.ADV_PRIVACY),
+    ).also { s ->
+        // The window capture guard (Windows) re-applies on this change; see WindowCaptureGuard.
+        s.onCaptureProtectionChange { on -> com.oshi.desktop.store.ScreenCapturePreference.setAdvancedPrivacyOnScreen(on) }
+    }
 
     /** __CONVERSATION_PIN_MUTE_2027__ Pinned and muted (1:1) conversations, on this machine only. */
     val conversationPrefs = com.oshi.desktop.store.ConversationPreferences(File(home, com.oshi.desktop.store.ConversationPreferences.FILE_NAME), LocalDataKeys.derive(localDataRoot, LocalDataKeys.CONVERSATION_PREFS))
@@ -266,7 +283,7 @@ class OshiClient(
     @Volatile var handleRegistry: com.oshi.desktop.group.GroupHandleRegistry =
         com.oshi.desktop.group.HttpGroupHandleRegistry(http)
     val config = V2ConfigGate(baseUrl = serverUrl, log = log)
-    private val keys = V2KeysClient(http, identity, prekeys)
+    private val keys = V2KeysClient(http, identity, prekeys) { peer, caps -> advancedPrivacy.noteCaps(peer, caps) }
     private val relay = V2MessagesClient(http)
     val blobs = V2BlobClient(http, identity)
 
@@ -276,6 +293,240 @@ class OshiClient(
         LocalDataKeys.derive(localDataRoot, LocalDataKeys.GROUP_PENDING_DELIVERY),
         canon = { com.oshi.desktop.group.GroupIdentity.canonicalIdentity(it) },
     )
+    /**
+     * __CHANNEL_WEB_2026_11_26__ PUBLIC_CHANNEL_WEB_SPEC: the cleartext web copy of channel posts
+     * (admin opt-in, per channel). Its own daemon thread, its own sealed outbox; never on the E2E
+     * path. Started by [start]; the hooks below are no-ops unless the preview is on.
+     */
+    val channelWeb: com.oshi.desktop.group.ChannelWebPublisher by lazy {
+        val file = File(home, com.oshi.desktop.group.ChannelWebPublisher.FILE_NAME)
+        val key = LocalDataKeys.derive(localDataRoot, LocalDataKeys.CHANNEL_WEB)
+        com.oshi.desktop.group.ChannelWebPublisher(
+            transport = { method, path, query, body, contentType, signed -> channelWebSend(method, path, query, body, contentType, signed) },
+            source = ChannelWebLiveSource(),
+            persistence = object : com.oshi.desktop.group.ChannelWebPublisher.Persistence {
+                @Volatile private var writable = true
+                override fun load(): String? {
+                    val l = com.oshi.desktop.store.SealedSmallJson.load(file, key, LocalDataKeys.CHANNEL_WEB)
+                    writable = l.writable
+                    return l.json
+                }
+                override fun save(json: String) {
+                    if (writable) com.oshi.desktop.store.SealedSmallJson.save(file, key, LocalDataKeys.CHANNEL_WEB, json)
+                }
+            },
+            log = { log(it) },
+        )
+    }
+
+    /** One `/v2/c/…` exchange: writes and the admin GET signed with `x-oshi-user`, public reads unsigned. */
+    private fun channelWebSend(method: String, path: String, query: String?, body: ByteArray?, contentType: String?, signed: Boolean): Pair<Int, String> {
+        if (!signed) {
+            val r = http.unsignedGet(path + if (query.isNullOrEmpty()) "" else "?$query")
+            return r.code to r.body
+        }
+        // The server hashes the raw bytes it received; no body = zero bytes (never the `""` form).
+        val r = http.request(method, path, query, bodyToHash = body ?: ByteArray(0), body = body,
+            contentType = contentType, withUserHeader = true)
+        return r.code to r.body
+    }
+
+    /** The publisher's view of this client's groups and messages. */
+    private inner class ChannelWebLiveSource : com.oshi.desktop.group.ChannelWebPublisher.Source {
+        private fun message(groupId: String, postId: String): com.oshi.desktop.store.Message? =
+            messages.messages(GroupIdentity.canonicalGroupId(groupId)).lastOrNull { GroupMessageWire.sameMessageId(it.id, postId) }
+
+        override fun post(groupId: String, postId: String) =
+            message(groupId, postId)?.takeIf { it.fromMe }?.let { com.oshi.desktop.group.ChannelWebContent.source(it) }
+
+        override fun imageBytes(groupId: String, postId: String): ByteArray? {
+            val m = message(groupId, postId)?.takeIf { com.oshi.desktop.group.ChannelWebContent.isPublishableImage(it) } ?: return null
+            val f = File(m.mediaRef ?: return null).takeIf { it.isFile } ?: return null
+            val raw = runCatching { mediaVault.openStream(f).use { it.readNBytes(64 * 1024 * 1024) } }.getOrNull() ?: return null
+            return com.oshi.desktop.group.ChannelWebImage.prepare(raw)
+        }
+
+        override fun profile(groupId: String): com.oshi.desktop.group.ChannelWebProfile? {
+            val g = groups.get(groupId) ?: return null
+            return com.oshi.desktop.group.ChannelWebProfile(
+                title = g.name, description = g.description?.takeIf { it.isNotBlank() },
+                searchIndexing = g.effectiveSettings.webIndexing,
+                avatarKey = g.groupPictureBase64?.takeIf { it.isNotBlank() }?.let { com.oshi.desktop.group.ChannelWebContent.sha12(it) },
+            )
+        }
+
+        override fun avatarBytes(groupId: String): ByteArray? {
+            val b64 = groups.get(groupId)?.groupPictureBase64?.takeIf { it.isNotBlank() } ?: return null
+            val raw = runCatching { java.util.Base64.getMimeDecoder().decode(b64) }.getOrNull() ?: return null
+            return com.oshi.desktop.group.ChannelWebImage.prepare(raw, maxSide = 512)
+        }
+
+        override fun channels() = groups.all().map { g ->
+            com.oshi.desktop.group.ChannelWebPublisher.Channel(
+                g.groupId, g.effectiveSettings.handle?.takeIf { g.effectiveSettings.isPublic },
+                webActive = g.effectiveSettings.webPreviewActive && !g.isDissolved, iAmAdmin = g.isAdmin(address),
+            )
+        }
+
+        override fun sentTimes(groupId: String) =
+            messages.messages(GroupIdentity.canonicalGroupId(groupId)).filter { !it.isDeletedForEveryone && it.commentOn == null }.map { it.id to it.sentAtMs }
+
+        override fun reRegisterHandle(groupId: String): Boolean {
+            val g = groups.get(groupId) ?: return false
+            refreshPublicHandle(g)
+            return groups.handlePutAt(g.groupId)?.let { System.currentTimeMillis() - it < 60_000 } == true
+        }
+
+        /** __FEED_V2_2026_12_08__ any ADMIN's post (ours or a co-admin's), for "Post to Feed". */
+        private fun adminMessage(groupId: String, postId: String): com.oshi.desktop.store.Message? {
+            val g = groups.get(groupId) ?: return null
+            return message(groupId, postId)?.takeIf { it.fromMe && g.isAdmin(address) || !it.fromMe && g.isAdmin(it.senderAddress) }
+        }
+
+        override fun feedPost(groupId: String, postId: String) =
+            adminMessage(groupId, postId)?.let { com.oshi.desktop.group.ChannelWebContent.source(it) }
+
+        override fun feedImageBytes(groupId: String, postId: String): ByteArray? {
+            val m = adminMessage(groupId, postId)?.takeIf { com.oshi.desktop.group.ChannelWebContent.isPublishableImage(it) } ?: return null
+            val f = File(m.mediaRef ?: return null).takeIf { it.isFile } ?: return null
+            val raw = runCatching { mediaVault.openStream(f).use { it.readNBytes(64 * 1024 * 1024) } }.getOrNull() ?: return null
+            return com.oshi.desktop.group.ChannelWebImage.prepare(raw)
+        }
+    }
+
+    // ================================================================ __FEED_V2_2026_12_08__ public Feed
+
+    /** FEED_V2_SPEC: the public Feed's reads (unsigned) and comment writes (signed like v1 writes). */
+    val feedApi: com.oshi.desktop.feed.FeedApi by lazy {
+        com.oshi.desktop.feed.FeedApi { method, path, query, body, contentType, signed -> channelWebSend(method, path, query, body, contentType, signed) }
+    }
+
+    /** The Feed's local, never-sent state (interests, location choice, hidden, blocked, outbox), sealed at rest. */
+    val feedStore: com.oshi.desktop.feed.FeedStore by lazy {
+        val file = File(home, "public-feed.json")
+        val key = LocalDataKeys.derive(localDataRoot, LocalDataKeys.PUBLIC_FEED)
+        com.oshi.desktop.feed.FeedStore(object : com.oshi.desktop.feed.FeedStore.Persistence {
+            @Volatile private var writable = true
+            override fun load(): String? {
+                val l = com.oshi.desktop.store.SealedSmallJson.load(file, key, LocalDataKeys.PUBLIC_FEED)
+                writable = l.writable
+                return l.json
+            }
+            override fun save(json: String) {
+                if (writable) com.oshi.desktop.store.SealedSmallJson.save(file, key, LocalDataKeys.PUBLIC_FEED, json)
+            }
+        })
+    }
+
+    /** §A.6 our comment author id (how "mine" is recognised). */
+    val feedAuthorId: String by lazy { com.oshi.desktop.feed.FeedApi.authorId(address) }
+
+    /** Handles of the public channels/groups this account is a member of (Join vs Open, §B.3). */
+    fun memberHandles(): Set<String> = groups.all().filter { !it.isDissolved && it.isMember(address) }
+        .mapNotNull { g -> g.effectiveSettings.handle?.takeIf { g.effectiveSettings.isPublic } }.toSet()
+
+    /** Handles of the public channels where we are an admin (comment moderation, §B.4). */
+    fun adminHandles(): Set<String> = groups.all().filter { !it.isDissolved && it.isAdmin(address) }
+        .mapNotNull { g -> g.effectiveSettings.handle?.takeIf { g.effectiveSettings.isPublic } }.toSet()
+
+    /** What the "Feed" button of a channel needs (§B.6): null when this channel cannot be put in the Feed by us. */
+    data class ChannelFeedInfo(
+        val groupId: String,
+        val handle: String,
+        val title: String,
+        val webActive: Boolean,
+        val config: com.oshi.desktop.group.ChannelFeedConfig?,
+    )
+
+    fun channelFeedInfo(groupId: String): ChannelFeedInfo? {
+        val g = groups.get(groupId) ?: return null
+        val s = g.effectiveSettings
+        val h = s.handle?.takeIf { s.isPublic && s.postPolicy == com.oshi.desktop.group.GroupSettings.PostPolicy.ADMINS } ?: return null
+        if (!g.isAdmin(address) || g.isDissolved) return null
+        return ChannelFeedInfo(g.groupId, h, g.name, s.webPreviewActive, channelWeb.feedConfig(h))
+    }
+
+    /** Recent admin posts that can go to the Feed (text or photo, ≤ 365 days): (message, text preview), newest first. */
+    fun recentFeedCandidates(groupId: String, limit: Int = 20): List<Pair<com.oshi.desktop.store.Message, String>> {
+        val g = groups.get(groupId) ?: return emptyList()
+        val now = System.currentTimeMillis()
+        return messages.messages(GroupIdentity.canonicalGroupId(g.groupId)).asReversed().asSequence()
+            .filter { m -> (if (m.fromMe) g.isAdmin(address) else g.isAdmin(m.senderAddress)) && now - m.sentAtMs <= com.oshi.desktop.group.ChannelWebPublisher.FEED_MAX_AGE_MS }
+            .filter(::feedPostable)
+            .mapNotNull { m -> com.oshi.desktop.group.ChannelWebContent.source(m)?.let { src -> m to src.text.ifBlank { "📷" } } }
+            .take(limit).toList()
+    }
+
+    /** §B.6 "Text-only and image posts supported; other media types → disabled". */
+    fun feedPostable(m: com.oshi.desktop.store.Message): Boolean =
+        (m.mediaType == null || com.oshi.desktop.group.ChannelWebContent.isPublishableImage(m)) &&
+            com.oshi.desktop.group.ChannelWebContent.source(m) != null
+
+    enum class FeedPublishResult { OK, NEEDS_HANDLE, NOT_REGISTERED, NOT_CONTROLLER, OFFLINE, FAILED }
+
+    /**
+     * §B.6 "Publish channel": the web preview on if it is off (v1 `PUT /v2/c/<h>`), then the Feed
+     * settings, then each chosen older post with `feed:true`. Blocking (network): call off the UI thread.
+     */
+    fun publishChannelInFeed(groupId: String, config: com.oshi.desktop.group.ChannelFeedConfig, alsoPost: List<String>): FeedPublishResult {
+        val info = channelFeedInfo(groupId) ?: return FeedPublishResult.NEEDS_HANDLE
+        if (!info.webActive && config.mode != com.oshi.desktop.group.ChannelFeedConfig.Mode.OFF) {
+            when (enableChannelWeb(groupId)) {
+                com.oshi.desktop.group.ChannelWebPublisher.EnableResult.OK -> Unit
+                com.oshi.desktop.group.ChannelWebPublisher.EnableResult.NOT_REGISTERED -> return FeedPublishResult.NOT_REGISTERED
+                com.oshi.desktop.group.ChannelWebPublisher.EnableResult.NOT_CONTROLLER -> return FeedPublishResult.NOT_CONTROLLER
+                com.oshi.desktop.group.ChannelWebPublisher.EnableResult.OFFLINE -> return FeedPublishResult.OFFLINE
+                com.oshi.desktop.group.ChannelWebPublisher.EnableResult.FAILED -> return FeedPublishResult.FAILED
+            }
+        }
+        if (!info.webActive && config.mode == com.oshi.desktop.group.ChannelFeedConfig.Mode.OFF) {
+            // Nothing on the web: remember the choice only.
+            channelWeb.setFeedConfig(info.groupId, info.handle, config)
+            return FeedPublishResult.OK
+        }
+        channelWeb.setFeedConfig(info.groupId, info.handle, config)
+        if (config.mode != com.oshi.desktop.group.ChannelFeedConfig.Mode.OFF) {
+            for (id in alsoPost.take(20)) runCatching { channelWeb.postToFeed(info.groupId, id, info.handle, true) }
+        }
+        return FeedPublishResult.OK
+    }
+
+    /** §B.6 "Post to Feed" / "Remove from Feed" on one message (admins). Needs the web preview on. */
+    fun channelPostToFeed(groupId: String, messageId: String, on: Boolean): Boolean {
+        val info = channelFeedInfo(groupId)?.takeIf { it.webActive } ?: return false
+        return channelWeb.postToFeed(info.groupId, messageId, info.handle, on)
+    }
+
+    /**
+     * The message's "Post to Feed" item (§B.6): null = not offered (not an admin, not a channel with
+     * a public handle, not an admin's post). [supported] false = other media ("Only text and photos").
+     */
+    data class FeedMark(val inFeed: Boolean, val supported: Boolean, val webActive: Boolean, val handle: String)
+
+    fun feedMark(groupId: String, m: com.oshi.desktop.store.Message): FeedMark? {
+        if (m.isDeletedForEveryone || m.commentOn != null) return null
+        val info = channelFeedInfo(groupId) ?: return null
+        val g = groups.get(groupId) ?: return null
+        val author = if (m.fromMe) address else m.senderAddress
+        if (!g.isAdmin(author)) return null
+        val supported = feedPostable(m) &&
+            System.currentTimeMillis() - m.sentAtMs <= com.oshi.desktop.group.ChannelWebPublisher.FEED_MAX_AGE_MS
+        return FeedMark(channelWeb.inFeed(m.id, info.handle), supported, info.webActive, info.handle)
+    }
+
+    /**
+     * __CHANNEL_WEB_2026_11_26__ Queue the web copy of a NEW post of ours (no-op unless the preview
+     * is on in this channel and we are an admin). After the E2E send, never in its way.
+     */
+    private fun channelWebDidSend(g: GroupDefinition, msgId: String) {
+        val s = g.effectiveSettings
+        if (!s.webPreviewActive || g.isDissolved || !g.isAdmin(address)) return
+        runCatching { channelWeb.didSend(g.groupId, msgId, s.handle!!) }
+            .onFailure { log("client: channel web queue failed: ${it.javaClass.simpleName}") }
+    }
+
+    @Volatile private var lastChannelWebReconcileMs = 0L
+
     // __GROUP_BLOB_2026_11_25__ media downloads that did not finish, and their fetched chunks.
     private val pendingDownloads = com.oshi.desktop.net.PendingMediaDownloads(
         File(home, com.oshi.desktop.net.PendingMediaDownloads.FILE_NAME),
@@ -1130,6 +1381,8 @@ class OshiClient(
         timer.schedule(pollTick, 0, TimeUnit.MILLISECONDS)
 
         if (withMesh) mesh.start()
+        // __CHANNEL_WEB_2026_11_26__ resume the public-web outbox (durable across launches).
+        runCatching { channelWeb.start() }
     }
 
     /** One receive tick — the body the poll schedule above runs (internal: tests drive it). */
@@ -1178,6 +1431,12 @@ class OshiClient(
                 runCatching { reports.retryPending() }
                 // __GROUP_INFO_SETTINGS_2026_11_20__ §4.2/§4.3 failed unregisters, weekly re-PUT.
                 runCatching { maintainPublicHandles() }
+            }
+            // __CHANNEL_WEB_2026_11_26__ settings another admin changed (preview off, made private,
+            // renamed, new picture) and the daily postId → n refresh. Cheap: no I/O unless queued.
+            if (System.currentTimeMillis() - lastChannelWebReconcileMs > 60_000L) {
+                lastChannelWebReconcileMs = System.currentTimeMillis()
+                runCatching { channelWeb.reconcile(null) }
             }
             // __DEVSYNC_DIRECT_2026_09_22__ gate + engine lifecycle (a no-op while the flag is off).
             runCatching { devSync.tick() }.onFailure { log("client: devsync tick failed: ${it.javaClass.simpleName}: ${it.message}") }
@@ -1255,6 +1514,7 @@ class OshiClient(
             }
         }
         mesh.stop()
+        runCatching { channelWeb.stop() }   // __CHANNEL_WEB_2026_11_26__ the outbox stays on disk
         loraDetach()
         meshCoreDetach()
         if (devSyncLazy.isInitialized()) runCatching { devSync.stop() }
@@ -2505,6 +2765,7 @@ class OshiClient(
             )
         )
         groups.put(g.copy(lastActivityUnixMillis = now))
+        channelWebDidSend(g, msgId)   // __CHANNEL_WEB_2026_11_26__
         return report
     }
 
@@ -2789,6 +3050,8 @@ class OshiClient(
         val local = messages.messages(gid).firstOrNull { GroupMessageWire.sameMessageId(it.id, messageId) } ?: return null
         if (!local.fromMe || ControlPrefix.isControl(newText)) return null
         messages.editContent(gid, local.id, keepCommentQuote(local, newText), System.currentTimeMillis())
+        // __CHANNEL_WEB_2026_11_26__ an edited web post is re-published (same n).
+        runCatching { channelWeb.didEdit(g.groupId, local.id, g.effectiveSettings.takeIf { it.webPreviewActive }?.handle) }
         return sendGroupSystem(
             g, GroupMessageWire.SYSTEM_EDITED,
             mapOf("actorPublicKey" to address, "editedMessageId" to local.id, "editedContent" to newText),
@@ -2802,6 +3065,8 @@ class OshiClient(
         val local = messages.messages(gid).firstOrNull { GroupMessageWire.sameMessageId(it.id, messageId) } ?: return null
         if (!local.fromMe && !g.isAdmin(address)) return null
         messages.deleteForEveryone(gid, local.id, System.currentTimeMillis())
+        // __CHANNEL_WEB_2026_11_26__ …and from the web, if it was published there.
+        runCatching { channelWeb.didDelete(g.groupId, local.id) }
         return sendGroupSystem(
             g, GroupMessageWire.SYSTEM_DELETED,
             mapOf("actorPublicKey" to address, "deletedMessageId" to local.id),
@@ -3068,6 +3333,7 @@ class OshiClient(
             )
         )
         groups.put(g.copy(lastActivityUnixMillis = now))
+        channelWebDidSend(g, msgId)   // __CHANNEL_WEB_2026_11_26__ photo/GIF (+ caption); other media: caption only
         return report
     }
 
@@ -3079,6 +3345,9 @@ class OshiClient(
         groups.put(after)
         val now = System.currentTimeMillis()
         runCatching { groups.appendEvents(after.groupId, com.oshi.desktop.group.GroupEvents.diff(before, after, address, now), now) }
+        // __CHANNEL_WEB_2026_11_26__ name / description / picture / indexing → profile re-PUT;
+        // preview off or made private → queued web writes dropped.
+        if (before.effectiveSettings.webPreview || after.effectiveSettings.webPreview) runCatching { channelWeb.reconcile(after.groupId) }
         return after
     }
 
@@ -4650,6 +4919,15 @@ class OshiClient(
             }
         }
 
+        // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ the mesh / radio lanes carry it too (the phones send it
+        // over any lane). Applied here; an unreadable one is dropped, never stored as prose.
+        if (com.oshi.desktop.msg.AdvancedPrivacyPayload.isPayload(plaintext) &&
+            !handleAdvancedPrivacy(plaintext, routedSender, routedSender)
+        ) {
+            report("an advanced-privacy payload was unreadable — dropped")
+            return
+        }
+
         // __DESKTOP_LORA_MEDIA_2026_10_28__ A decrypted payload may BE media: both phones
         // put it inside the ciphertext as a JSON wrapper rather than in the envelope's own
         // fields. Reading it here is what stops a photo arriving as a line of base64.
@@ -5021,6 +5299,21 @@ class OshiClient(
                     onControl(inbound.from, event, outcome)
                     return
                 }
+                // 6e. 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ A peer switched advanced chat privacy
+                //     for our 1:1. Applied AND stored here (a quiet row: no unread, no banner —
+                //     `ControlPrefix.isQuietNotice`); never falls through to prose.
+                if (com.oshi.desktop.msg.AdvancedPrivacyPayload.isPayload(text)) {
+                    contacts.seen(inbound.from, inbound.ts)
+                    if (handleAdvancedPrivacy(text, inbound.from, inbound.from)) {
+                        storeInbound(inbound, text, suppressNotification = false)
+                        if (deliveryReceiptsEnabled) {
+                            runCatching { sendPlaintext(inbound.from, DeliveryReceipt.encode(inbound.msgId), storeRow = false) }
+                        }
+                    } else {
+                        onControl(inbound.from, event, outcome)
+                    }
+                    return
+                }
                 // 6c. __DESKTOP_OFFLINE_ONLY_2026_10_29__ The third drifted sentinel, and
                 //     the one that is a PRIVACY PROMISE: a peer asking this conversation to
                 //     stop using the relay. It fell to step 7 and was dropped, while the
@@ -5240,6 +5533,27 @@ class OshiClient(
                 return
             }
             else -> Unit
+        }
+        // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ Any member may switch it (WhatsApp parity), so this
+        // sits ABOVE the channel-mode filter: the state applies even in an admins-only group.
+        // The author is `inbound.from` (the key that opened the envelope). A quiet row — never
+        // unread, never a banner; an unreadable payload is dropped so it never prints as JSON.
+        if (com.oshi.desktop.msg.AdvancedPrivacyPayload.isPayload(body)) {
+            contacts.seen(inbound.from, inbound.ts)
+            if (!handleAdvancedPrivacy(body, inbound.from, gid)) return
+            if (messages.messages(gid).any { GroupMessageWire.sameMessageId(it.id, payload.messageId) }) return
+            val change = com.oshi.desktop.msg.AdvancedPrivacyPayload.decode(body)!!
+            val nowMs = System.currentTimeMillis()
+            val atMs = com.oshi.desktop.msg.AdvancedPrivacyPayload.clampedAt(change.atUnixSeconds, nowMs / 1000L) * 1000L
+            val stored = Message(
+                id = payload.messageId, conversationId = gid, senderAddress = inbound.from, recipientAddress = gid,
+                fromMe = false, content = body,
+                sentAtMs = if (atMs > 0) minOf(atMs, nowMs) else payload.timestampUnixMillis,
+                sentAtSource = TimestampSource.RELAY_ENVELOPE_MS, deliveryStatus = DeliveryStatus.DELIVERED,
+                transport = "relay-v2",
+            )
+            if (messages.append(stored) != MessageStore.AppendOutcome.DUPLICATE) onMessage(stored)
+            return
         }
         if (messages.messages(gid).any { GroupMessageWire.sameMessageId(it.id, payload.messageId) }) return
         // __GROUP_INFO_SETTINGS_2026_11_20__ §2.4: channel mode — content from a non-admin is DROPPED
@@ -6056,10 +6370,73 @@ class OshiClient(
         val old = g.settings?.handle
         if (old != null) unregisterHandle(old)
         groups.setHandlePutAt(g.groupId, null)
+        // __CHANNEL_WEB_2026_11_26__ releasing the handle purges the web copy server-side (spec §7.1);
+        // the switch goes off with it, and the purge is also asked for explicitly (durable).
+        if (old != null && g.effectiveSettings.webPreview) runCatching { channelWeb.disable(g.groupId, old) }
         return updateGroupSettings(groupId) {
-            it.copy(visibility = com.oshi.desktop.group.GroupSettings.Visibility.PRIVATE, handle = null, showPreview = false)
+            it.copy(visibility = com.oshi.desktop.group.GroupSettings.Visibility.PRIVATE, handle = null, showPreview = false, webPreview = false)
         }
     }
+
+    // ================================================================ __CHANNEL_WEB_2026_11_26__
+
+    /**
+     * "Public web preview" ON (admin, channel with a public handle). Network: call off the UI
+     * thread. The setting is broadcast only once the server accepted the profile.
+     */
+    fun enableChannelWeb(groupId: String): com.oshi.desktop.group.ChannelWebPublisher.EnableResult {
+        val g = groups.get(groupId) ?: return com.oshi.desktop.group.ChannelWebPublisher.EnableResult.FAILED
+        val s = g.effectiveSettings
+        val h = s.handle?.takeIf { s.isPublic && s.postPolicy == com.oshi.desktop.group.GroupSettings.PostPolicy.ADMINS }
+        if (!g.isAdmin(address) || g.isDissolved || h == null) return com.oshi.desktop.group.ChannelWebPublisher.EnableResult.FAILED
+        val r = channelWeb.enable(g.groupId, h, s.webIndexing)
+        if (r == com.oshi.desktop.group.ChannelWebPublisher.EnableResult.OK) updateGroupSettings(groupId) { it.copy(webPreview = true) }
+        return r
+    }
+
+    /** "Public web preview" OFF (confirmed): the switch off for everyone, then the durable purge. */
+    fun disableChannelWeb(groupId: String): GroupDefinition? {
+        val g = groups.get(groupId) ?: return null
+        if (!g.isAdmin(address)) return null
+        val h = g.effectiveSettings.handle
+        val updated = updateGroupSettings(groupId) { it.copy(webPreview = false, webIndexing = false) }
+        if (h != null) channelWeb.disable(g.groupId, h)
+        channelWeb.reconcile(g.groupId)
+        return updated
+    }
+
+    /** "Allow search engines": the setting, then a profile re-PUT (its signature includes it). */
+    fun setChannelWebIndexing(groupId: String, on: Boolean): GroupDefinition? {
+        val updated = updateGroupSettings(groupId) { it.copy(webIndexing = on) }
+        runCatching { channelWeb.reconcile(groupId) }
+        return updated
+    }
+
+    /** Is [messageId] of [groupId] a post the "Web link" action applies to (iOS `ChannelWebShare.isEligible`)? */
+    fun channelWebEligible(groupId: String, m: com.oshi.desktop.store.Message): Boolean {
+        val g = groups.get(groupId) ?: return false
+        if (!g.effectiveSettings.webPreviewActive || g.isDissolved) return false
+        val author = if (m.fromMe) address else m.senderAddress
+        if (!g.isAdmin(author)) return false
+        return com.oshi.desktop.group.ChannelWebContent.source(m) != null
+    }
+
+    /** "Web link" of a post: its `n` (blocking; network for readers and unknown admin posts). */
+    fun resolveChannelWebN(groupId: String, messageId: String): Int? {
+        val g = groups.get(groupId) ?: return null
+        val h = g.effectiveSettings.handle?.takeIf { g.effectiveSettings.webPreviewActive } ?: return null
+        val m = messages.messages(GroupIdentity.canonicalGroupId(g.groupId)).lastOrNull { GroupMessageWire.sameMessageId(it.id, messageId) } ?: return null
+        val text = com.oshi.desktop.group.ChannelWebContent.source(m)?.text
+        return channelWeb.resolveN(g.groupId, m.id, h, g.isAdmin(address), m.sentAtMs, text)
+    }
+
+    /** A channel deep link's group here (member, public, that handle), or null → the join flow. */
+    fun groupForChannelHandle(handle: String): GroupDefinition? =
+        groups.all().firstOrNull { it.effectiveSettings.isPublic && it.effectiveSettings.handle == handle && !it.isDissolved }
+
+    /** A channel deep link's post → our message id (blocking: may read the public post). */
+    fun channelWebMessageId(groupId: String, handle: String, n: Int): String? =
+        runCatching { channelWeb.localMessageId(handle, n, groupId) }.getOrNull()
 
     private fun unregisterHandle(handle: String) {
         val ok = runCatching { handleRegistry.unregister(handle) }.getOrNull() == com.oshi.desktop.group.GroupHandleRegistry.Write.Ok
@@ -6179,6 +6556,131 @@ class OshiClient(
         com.oshi.desktop.msg.ProfileLinksPayload.encode(visible, links),
         storeRow = false,
     )
+
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ An inbound `🛡ADV_PRIVACY🛡` for [conversationId] (the
+     * peer's key for a 1:1, the group id for a group), authored by [author] — the identity whose
+     * ratchet opened the envelope, never a JSON field.
+     *
+     * The author is recorded as a reader whatever the payload says (it reads the sentinel: it may
+     * be sent ours). The state is last-writer-wins by `at` (clamped to now + 300 s, tie → ON).
+     * Returns true when the payload is readable and its notice row should be stored — for every
+     * distinct message id, even a stale one, because it records something that did happen. An
+     * unreadable one (future `v`, non-boolean `on`) returns false: dropped, never raw JSON.
+     */
+    internal fun handleAdvancedPrivacy(text: String, author: String, conversationId: String): Boolean {
+        advancedPrivacy.noteReader(author)
+        val change = com.oshi.desktop.msg.AdvancedPrivacyPayload.decode(text)
+        if (change == null) {
+            log("client: unreadable \uD83D\uDEE1ADV_PRIVACY\uD83D\uDEE1 from ${author.take(12)}… — dropped")
+            return false
+        }
+        val applied = advancedPrivacy.applyIncoming(change, conversationId)
+        log("client: advanced chat privacy on=${change.on} from ${author.take(12)}… (applied=$applied)")
+        return true
+    }
+
+    /** What [setAdvancedPrivacy] / [setGroupAdvancedPrivacy] did with the payload. */
+    data class AdvancedPrivacyOutcome(
+        /** Members / peers the payload went to (0 for a 1:1 non-reader). */
+        val sentTo: Int,
+        /** Members / peers on an older build: applied here only. */
+        val olderVersion: Int,
+        /** The 1:1 send result, null for a group or when nothing was sent. */
+        val send: SendOutcome? = null,
+    )
+
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ Turn advanced chat privacy on or off for a 1:1, for both
+     * sides. Local state first (it is true the moment the user flips the switch). The payload goes
+     * only to a peer that reads it (bundle bit 16, or it sent us one); otherwise our own notice
+     * row is stored and NOTHING is sent — a send would be a raw JSON bubble on their side.
+     */
+    fun setAdvancedPrivacy(peerAddress: String, on: Boolean): AdvancedPrivacyOutcome {
+        val change = com.oshi.desktop.msg.AdvancedPrivacyPayload.create(on)
+        advancedPrivacy.setLocal(change, peerAddress)
+        val text = change.encode()
+        learnUnknownCaps(listOf(peerAddress))
+        if (advancedPrivacy.peerReads(peerAddress)) {
+            // storeRow: the payload is our row in the thread ("You turned on …"). It is in
+            // `ControlPrefix.silentNoPushPrefixes`, so it wakes nobody.
+            val outcome = sendPlaintext(peerAddress, text, storeRow = true)
+            return AdvancedPrivacyOutcome(sentTo = if (outcome == SendOutcome.SENT) 1 else 0, olderVersion = 0, send = outcome)
+        }
+        storeLocalNotice(peerAddress, peerAddress, text)
+        return AdvancedPrivacyOutcome(sentTo = 0, olderVersion = 1)
+    }
+
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ Turn it on or off for a group. Any member may (WhatsApp
+     * parity, both phones), admin or not. Our row is stored locally; the payload is fanned out to
+     * the members who read it ONLY — the others are counted, never sent raw JSON.
+     */
+    fun setGroupAdvancedPrivacy(groupId: String, on: Boolean): AdvancedPrivacyOutcome? {
+        val g = groups.get(groupId) ?: return null
+        val gid = GroupIdentity.canonicalGroupId(g.groupId)
+        val change = com.oshi.desktop.msg.AdvancedPrivacyPayload.create(on)
+        advancedPrivacy.setLocal(change, gid)
+        val msgId = UUID.randomUUID().toString().uppercase(java.util.Locale.US)
+        val now = System.currentTimeMillis()
+        val body = change.encode()
+        messages.append(
+            Message(
+                id = msgId, conversationId = gid, senderAddress = address, recipientAddress = gid,
+                fromMe = true, content = body, sentAtMs = now, sentAtSource = TimestampSource.LOCAL_CLOCK,
+                deliveryStatus = DeliveryStatus.SENT, transport = "relay-v2",
+            )
+        )
+        val members = GroupFanout.plan(g, address)
+        learnUnknownCaps(members)
+        val readers = com.oshi.desktop.msg.AdvancedPrivacyPolicy.readers(members) { advancedPrivacy.peerReads(it) }
+        log("client: group ${g.groupId.take(8)}… advanced privacy on=$on → ${readers.size} reader(s), ${members.size - readers.size} on an older version")
+        if (readers.isNotEmpty()) {
+            val plaintext = GroupMessageWire.encodeForEnvelope(
+                GroupMessageWire.GroupMessagePayload(
+                    messageId = msgId, groupId = g.groupId, senderPublicKey = address,
+                    body = body, timestampUnixMillis = now,
+                )
+            ).toByteArray(Charsets.UTF_8)
+            // No push: a settings notice wakes nobody (`groupFanOut` itself never pushes).
+            runCatching { groupFanOut(g, msgId, only = readers.toSet()) { plaintext } }
+                .onFailure { log("client: advanced-privacy fan-out failed: ${it.javaClass.simpleName}") }
+        }
+        return AdvancedPrivacyOutcome(sentTo = readers.size, olderVersion = members.size - readers.size)
+    }
+
+    /**
+     * A peer we already hold a session with was never asked for its bundle again, so its caps
+     * can be unknown (a group member who reached us first, say). `GET /v2/keys/<peer>/devices`
+     * carries the server's `accountCaps` and pops no one-time pre-key; it is asked once per
+     * unknown peer, at the moment the switch is flipped — a rare, deliberate action.
+     */
+    private fun learnUnknownCaps(peers: Collection<String>) {
+        for (p in peers) {
+            if (advancedPrivacy.capsOf(p) != null || advancedPrivacy.sentUsOne(p)) continue
+            runCatching { keys.peerDevices(p) }
+        }
+    }
+
+    /** Other members of [groupId] on a build that will not apply the switch (group info footer). */
+    fun advancedPrivacyNonReaders(groupId: String): List<String> {
+        val g = groups.get(groupId) ?: return emptyList()
+        return GroupFanout.plan(g, address).filterNot { advancedPrivacy.peerReads(it) }
+    }
+
+    /** Is advanced chat privacy on for this conversation (1:1 key or group id)? */
+    fun isAdvancedPrivacyOn(conversationId: String): Boolean = advancedPrivacy.isOn(conversationId)
+
+    /** Our own notice row, stored WITHOUT sending (a 1:1 peer that does not read the sentinel). */
+    private fun storeLocalNotice(conversationId: String, recipient: String, text: String) {
+        messages.append(
+            Message(
+                id = UUID.randomUUID().toString(), conversationId = conversationId, senderAddress = address,
+                recipientAddress = recipient, fromMe = true, content = text, sentAtMs = System.currentTimeMillis(),
+                sentAtSource = TimestampSource.LOCAL_CLOCK, deliveryStatus = DeliveryStatus.SENT, transport = "local",
+            )
+        )
+    }
 
     /**
      * __DESKTOP_OFFLINE_ONLY_2026_10_29__ Restrict a conversation to the mesh and the radio,

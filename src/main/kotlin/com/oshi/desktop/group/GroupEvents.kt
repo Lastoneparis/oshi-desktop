@@ -24,7 +24,9 @@ object GroupEvents {
         POST_POLICY_CHANGED("post_policy_changed"), ADMIN_DMS_CHANGED("admin_dms_changed"),
         JOINED_VIA_LINK("joined_via_link"), DISSOLVED("dissolved"),
         /** __GROUP_COMMENTS_2026_11_21__ §2.12.1 `comments_changed`. */
-        COMMENTS_CHANGED("comments_changed");
+        COMMENTS_CHANGED("comments_changed"),
+        /** __CHANNEL_WEB_2026_11_26__ §2.13 `web_preview_changed` (the switch or "Allow search engines"). */
+        WEB_PREVIEW_CHANGED("web_preview_changed");
 
         companion object { fun fromWire(w: String?): Kind? = entries.firstOrNull { it.wire == w } }
     }
@@ -71,6 +73,7 @@ object GroupEvents {
         if (a.postPolicy != b.postPolicy) ev(Kind.POST_POLICY_CHANGED, b.postPolicy.raw)
         if (a.adminDMs != b.adminDMs) ev(Kind.ADMIN_DMS_CHANGED, b.adminDMs.toString())
         if (a.comments != b.comments) ev(Kind.COMMENTS_CHANGED, b.comments.toString())
+        if (a.webPreview != b.webPreview || a.webIndexing != b.webIndexing) ev(Kind.WEB_PREVIEW_CHANGED, if (b.webPreview) "on" else "off")
         if (!a.dissolved && b.dissolved) ev(Kind.DISSOLVED)
         return out
     }

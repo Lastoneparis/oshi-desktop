@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Ne öğrenmek istersiniz?",
+  "desktop.tour.pick_sub": "Birini seç: gerçek pencerede nereye tıklayacağını gösterelim.",
+  "desktop.tour.show_me": "Göster",
+  "desktop.tour.learned": "Öğrenildi",
+  "desktop.tour.later": "Daha sonra",
+  "desktop.tour.click": "%@ öğesine tıkla.",
+  "desktop.tour.open_chat": "Bir sohbet açın.",
+  "desktop.tour.price_type": "@ ve büyük harflerle bir sembol yaz: Apple için @AAPL, bitcoin için @BTC.",
+  "desktop.tour.insert": "Benim için %@ yaz",
+  "desktop.tour.nudge": "Vurgulanan yere tıkla",
+  "desktop.tour.exit": "Turdan çık",
+  "desktop.tour.lost": "Bulamıyor musunuz? Baştan başlayalım.",
+  "desktop.tour.show_again": "Tekrar göster",
+  "desktop.tour.needs_chat": "Bunun için bir sohbet gerekir. Önce birini ekleyin, sonra geri gelin.",
+  "desktop.tour.done_title": "Harika!",
+  "desktop.tour.done_add": "Kabul ettiklerinde sohbetlerinizde görünürler.",
+  "desktop.tour.done_generic": "Artık kendiniz yapabilirsiniz.",
+  "desktop.tour.next_lesson": "Sonraki ders",
+  "desktop.tour.keys_next": "Enter: ileri · Esc: çık",
+  "desktop.tour.keys_exit": "Esc: turdan çık"
+}

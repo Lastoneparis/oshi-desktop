@@ -1,5 +1,10 @@
 package com.oshi.desktop.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,6 +124,13 @@ enum class SettingsSection(val icon: SettingsIcon, val group: Int) {
 /** Which section is open. App-wide so the menu bar can open Settings at a given page. */
 object SettingsNavigation {
     var section: SettingsSection by mutableStateOf(SettingsSection.PROFILE)
+    /**
+     * __N2_SETTINGS_SEARCH_2026_12_02__ The title of the row/card a search result opened: that
+     * row scrolls into view and flashes, then this clears itself (SettingsKit).
+     */
+    var highlight: String? by mutableStateOf(null)
+    /** The sidebar's search text; kept here so it survives switching pages. */
+    var query: String by mutableStateOf("")
 }
 
 /**
@@ -205,7 +217,14 @@ private fun SettingsSidebar(state: ShellState, modifier: Modifier) {
             color = Ink.strong,
             modifier = Modifier.padding(horizontal = OshiTheme.sm),
         )
-        Spacer(Modifier.height(OshiTheme.lg))
+        Spacer(Modifier.height(OshiTheme.md))
+        // __N2_SETTINGS_SEARCH_2026_12_02__ search every page; results replace the page list.
+        SettingsSearchField()
+        Spacer(Modifier.height(OshiTheme.md))
+        if (SettingsNavigation.query.isNotBlank()) {
+            SettingsSearchResults()
+            return@Column
+        }
         // Who this is — the phone's settings open on the same card.
         val (source, hovered) = rememberRowInteraction()
         Row(
@@ -1084,6 +1103,88 @@ private fun AboutPage(slots: SettingsSlots, actions: SettingsActions) {
     SettingsCard {
         SettingsLinkRow(SettingsIcon.ALERT, t("desktop.settings.about.ledger"), t("desktop.settings.about.ledger.detail")) {
             actions.onShow(Pane.LIMITS)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- search (N2)
+
+@Composable
+private fun SettingsSearchField() {
+    val shape = OshiTheme.radiusMd
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(OshiTheme.surface)
+            .focusRing(shape)
+            .padding(horizontal = OshiTheme.sm, vertical = OshiTheme.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GlyphIcon(Glyph.SEARCH, Ink.soft, 14.dp)
+        Spacer(Modifier.width(OshiTheme.sm))
+        Box(Modifier.weight(1f)) {
+            if (SettingsNavigation.query.isEmpty()) {
+                Text(t("placeholder.search"), style = OshiTheme.typography.bodyMedium, color = Ink.soft, maxLines = 1)
+            }
+            androidx.compose.foundation.text.BasicTextField(
+                value = SettingsNavigation.query,
+                onValueChange = { SettingsNavigation.query = it },
+                singleLine = true,
+                textStyle = OshiTheme.typography.bodyMedium.copy(color = Ink.strong),
+                cursorBrush = SolidColor(OshiTheme.brand),
+                modifier = Modifier.fillMaxWidth()
+                    .semantics { contentDescription = t("accessibility.search_button") }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Escape && SettingsNavigation.query.isNotEmpty()) {
+                            SettingsNavigation.query = ""; true
+                        } else if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.Enter) {
+                            SettingsSearch.search(SettingsNavigation.query).firstOrNull()?.let(::openSearchHit); true
+                        } else false
+                    },
+            )
+        }
+        if (SettingsNavigation.query.isNotEmpty()) {
+            Box(
+                Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = t("accessibility.close_button")) { SettingsNavigation.query = "" },
+                contentAlignment = Alignment.Center,
+            ) { GlyphIcon(Glyph.CLOSE, Ink.soft, 10.dp) }
+        }
+    }
+}
+
+private fun openSearchHit(hit: SettingsSearch.Hit) {
+    SettingsNavigation.section = hit.entry.section
+    SettingsNavigation.highlight = if (hit.entry.titleKey != null) hit.title else null
+}
+
+@Composable
+private fun SettingsSearchResults() {
+    val hits = remember(SettingsNavigation.query, com.oshi.desktop.i18n.Strings.activeTag) { SettingsSearch.search(SettingsNavigation.query) }
+    if (hits.isEmpty()) {
+        Text(t("search.no_results"), style = OshiTheme.typography.bodyMedium, color = Ink.soft, modifier = Modifier.padding(OshiTheme.sm))
+        return
+    }
+    for (hit in hits) {
+        val (source, hovered) = rememberRowInteraction()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(OshiTheme.radiusSm)
+                .background(if (hovered.value) OshiTheme.surface else Color.Transparent)
+                .focusRing(OshiTheme.radiusSm)
+                .clickable(source, null) { openSearchHit(hit) }
+                .padding(horizontal = OshiTheme.sm, vertical = OshiTheme.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingsIconBadge(hit.entry.section.icon, if (hit.entry.section == SettingsSection.DELETE) OshiTheme.danger else OshiTheme.brand, 24.dp)
+            Spacer(Modifier.width(OshiTheme.sm))
+            Column(Modifier.weight(1f)) {
+                Text(hit.title, style = OshiTheme.typography.bodyMedium, color = Ink.strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (hit.entry.titleKey != null) {
+                    Text(hit.sectionTitle, style = OshiTheme.typography.bodySmall, color = Ink.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

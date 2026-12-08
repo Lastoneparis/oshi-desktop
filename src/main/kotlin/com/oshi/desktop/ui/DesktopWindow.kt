@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
@@ -57,6 +58,8 @@ import com.oshi.desktop.ui.components.WallpaperStore
 import com.oshi.desktop.ui.state.AiConsoleModel
 import com.oshi.desktop.ui.state.ChatShellModel
 import com.oshi.desktop.ui.state.Destination
+import com.oshi.desktop.ui.state.TourTarget
+import com.oshi.desktop.ui.components.tourTarget
 import com.oshi.desktop.ui.state.Pane
 import com.oshi.desktop.ui.state.PlacesModel
 import com.oshi.desktop.ui.state.ShellState
@@ -165,7 +168,8 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
     // their worker threads are owned by the process and not by a recomposition, and so the
     // AI manager is the SAME singleton the REPL's `/ai` drives — one model file, one engine,
     // one history, whichever door the user came in through.
-    val ai = AiConsoleModel(com.oshi.desktop.ai.DesktopAi.manager())
+    // __N8_AI_HISTORY_2026_12_02__ chats kept (sealed) in the account's own store.
+    val ai = AiConsoleModel(com.oshi.desktop.ai.DesktopAi.manager(), history = client.aiHistory)
     val mail = com.oshi.desktop.ui.state.MailModel(client)
     val mailArrivals = com.oshi.desktop.ui.state.MailArrivalTracker()
     val places = PlacesModel(PlacesModel.defaultDir(client.mediaDir.parentFile))
@@ -210,8 +214,10 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
         },
         // __CALL_PARITY_2026_09_23__ missed-call notification when no OSHI window is active,
         // and the machine held awake for exactly as long as a call is connected.
-        onMissedCall = { _, _ ->
+        onMissedCall = { peer, _ ->
             if (java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow == null) {
+                // __N5_NOTIFICATION_CLICK_2026_12_02__ the click opens the caller's chat.
+                NotificationClicks.posted(NotificationClicks.Target.Chat(peer))
                 notifier.notifyMissedCall(t("call.missed"))
             }
         },
@@ -242,6 +248,25 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             com.oshi.desktop.ui.components.PhotoDisguiseHost(client.identity.identity.priv, client.identity.identity.pub) { state.contacts }
         }
 
+        // __N5_NOTIFICATION_CLICK_2026_12_02__ A click on an OSHI notification (Linux action,
+        // Windows tray balloon, the tray's Open, the macOS Dock after a notification) brings the
+        // window to the FRONT on what it was about: the call screen of a call still ringing or
+        // live, else the chat (a missed call opens the caller's chat). [lastMessage] = fall back
+        // to the chat of the last message notified (the Linux behaviour before this).
+        val openFromNotification: (lastMessage: Boolean) -> Unit = { lastMessage ->
+            javax.swing.SwingUtilities.invokeLater {
+                windowVisible = true; activations++
+                val target = NotificationClicks.take()
+                    ?: model.lastNotifiedConversationId?.takeIf { lastMessage }?.let { NotificationClicks.Target.Chat(it) }
+                val live = calls.screen?.takeIf { it.phase != CallScreenModel.Phase.ENDED }
+                when (val a = target?.let { NotificationClicks.resolve(it, live?.peer) }) {
+                    NotificationClicks.Action.ShowCall -> { model.go(Destination.MESSAGES); calls.setMinimized(false) }
+                    is NotificationClicks.Action.OpenChat -> { model.go(Destination.MESSAGES); model.select(a.conversationId) }
+                    null -> Unit
+                }
+            }
+        }
+
         DisposableEffect(model, mail) {
             // The poll thread writes this; Compose snapshot state is safe to write from any
             // thread and schedules its own recomposition, so there is no invokeLater here.
@@ -255,17 +280,13 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             keepsRunning = notifier.install(
                 openLabel = t("share.open_oshi"),
                 quitLabel = t("desktop.background.quit"),
-                onOpen = { windowVisible = true },
+                onOpen = { openFromNotification(false) },
                 onQuit = quit,
             ) || LoginItem.os() == LoginItem.Os.MAC
             if (!keepsRunning) windowVisible = true
             // __LINUX_NOTIFICATION_CLICK_2026_11_21__ clicking a Linux notification opens its chat.
-            LinuxDesktopNotification.onClick = {
-                javax.swing.SwingUtilities.invokeLater {
-                    model.lastNotifiedConversationId?.let { id -> model.go(Destination.MESSAGES); model.select(id) }
-                    com.oshi.desktop.store.InstanceActivation.request(null)
-                }
-            }
+            // __N5_NOTIFICATION_CLICK_2026_12_02__ …or the call screen, for a call notification.
+            LinuxDesktopNotification.onClick = { openFromNotification(true) }
             // __SECOND_LAUNCH_DID_NOTHING_2026_11_19__ Start menu / shortcut while hidden in the tray.
             // __OSHI_LINKS_ON_PC_2026_11_20__ …and an oshi:// link clicked in a browser or mail
             // client, routed here by the second launch Windows/Linux start for it.
@@ -276,7 +297,10 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             }
             // macOS: clicking the Dock icon of a hidden OSHI brings the window back.
             runCatching {
-                java.awt.Desktop.getDesktop().addAppEventListener(java.awt.desktop.AppReopenedListener { windowVisible = true })
+                // __N5_NOTIFICATION_CLICK_2026_12_02__ osascript notifications have no click callback
+                // (a click opens Script Editor), so on a Mac the Dock is the way back to a call or a
+                // missed call: it bounces for an incoming call, and reopening lands on it.
+                java.awt.Desktop.getDesktop().addAppEventListener(java.awt.desktop.AppReopenedListener { openFromNotification(false) })
             }
             // __MAC_DEEP_LINK_2026_10_29__ An `oshi://` link CLICKED in Mail or Safari.
             //
@@ -357,7 +381,17 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             // order it is drawn (pinned first), from anywhere in the window — the chord Slack,
             // Telegram Desktop and Signal Desktop use. Never consumed while nothing is listed.
             onPreviewKeyEvent = { e ->
-                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || !e.isAltPressed || e.isCtrlPressed || e.isMetaPressed) false
+                // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ Esc leaves a lesson, Enter is Next on a
+                // step that only explains. Consumed only while a lesson runs.
+                if (com.oshi.desktop.ui.components.Tour.handleKey(e)) true
+                else if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown || !e.isAltPressed || e.isCtrlPressed || e.isMetaPressed) false
+                // __NEXT_UNREAD_CHAT_2026_12_02__ Alt+Shift+↓ (⌥⇧↓): the next UNREAD chat — Slack's
+                // chord. It used to fall through to Alt+↓ (shift was not checked), so nothing that
+                // worked before is taken away. Never consumed while there is no unread chat.
+                else if (e.key == Key.DirectionDown && e.isShiftPressed) {
+                    if (state.destination != Destination.MESSAGES) false
+                    else openNextUnread(state, model)
+                }
                 else {
                     val step = when (e.key) { Key.DirectionUp -> -1; Key.DirectionDown -> 1; else -> 0 }
                     val ids = state.conversations.map { it.id }
@@ -430,6 +464,8 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                         com.oshi.desktop.ui.components.SettingsNavigation.section = com.oshi.desktop.ui.components.SettingsSection.HELP
                         model.go(Destination.MORE)
                     })
+                    // __FIRST_RUN_GUIDE_2026_12_02__ the step-by-step guide, any time.
+                    Item(t("desktop.guide.title") + "…", onClick = { com.oshi.desktop.ui.components.FirstRunGuide.show() })
                     if (com.oshi.desktop.store.AppLock.config.hasPasscode) {
                         Item(t("pc.lock.now"), shortcut = menuShortcut(Key.L, shift = true), onClick = { com.oshi.desktop.store.AppLock.lockNow() })
                     }
@@ -441,6 +477,14 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                     Item(t("chats.merged.new_chat") + "…", shortcut = menuShortcut(Key.N), onClick = { model.go(Destination.NEW) })
                     Item(t("desktop.menu.refreshFromDisk"), shortcut = menuShortcut(Key.R), onClick = { model.refresh() })
                     Item(t("desktop.menu.closeConversation"), onClick = { model.select(null) })
+                    // __NEXT_UNREAD_CHAT_2026_12_02__ The chord is shown in the label, not bound
+                    // here: the window's key handler owns Alt+Shift+↓, and a menu accelerator on
+                    // the same chord would fire it twice on some platforms.
+                    Item(
+                        t("desktop.menu.next_unread") + "  (" + nextUnreadChordLabel() + ")",
+                        enabled = com.oshi.desktop.ui.state.NextUnreadChat.pick(state.conversations, state.selectedId, ChatListSettings.merged) != null,
+                        onClick = { model.go(Destination.MESSAGES); openNextUnread(state, model) },
+                    )
                 }
                 // __PRIVACY_DISGUISE_2026_11_18__ The phones put these behind "+" in a chat and in
                 // Settings; a desktop puts them in the menu bar, with chords. Shift-modified so
@@ -464,7 +508,14 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
             val incomingCallId = callScreen.value?.takeIf { it.phase == CallScreenModel.Phase.INCOMING }?.callId
             LaunchedEffect(incomingCallId) {
                 if (incomingCallId == null) return@LaunchedEffect
-                if (!window.isFocused || !windowVisible) notifier.notifyIncomingCall(t("call.incoming.voice"))
+                if (!window.isFocused || !windowVisible) {
+                    // __N5_NOTIFICATION_CLICK_2026_12_02__ the click opens THIS call.
+                    callScreen.value?.peer?.let { NotificationClicks.posted(NotificationClicks.Target.Call(it)) }
+                    notifier.notifyIncomingCall(t("call.incoming.voice"))
+                    if (LoginItem.os() == LoginItem.Os.MAC) runCatching {
+                        java.awt.Taskbar.getTaskbar().requestUserAttention(true, true)
+                    }
+                }
                 // Hidden in the tray: the small ringing card below answers for it.
                 if (!windowVisible) return@LaunchedEffect
                 window.isMinimized = false
@@ -603,6 +654,27 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                 state.publicJoin?.let { pj ->
                     com.oshi.desktop.ui.components.PublicJoinDialog(pj, onJoin = model::confirmPublicJoin, onDismiss = model::dismissPublicJoin)
                 }
+                // __FEED_V2_2026_12_08__ "Publish in Feed" + "Posted to Feed · View".
+                com.oshi.desktop.ui.components.FeedOverlays(client, model, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+                // __CHANNEL_WEB_2026_11_26__ a channel post's link and embed code.
+                state.webLink?.let { wl ->
+                    com.oshi.desktop.ui.components.ChannelWebPostDialog(wl, onCopy = { copyToClipboard(it) }, onOpenUrl = { openInBrowser(it) }, onDismiss = model::dismissWebLink)
+                }
+                // __FIRST_RUN_GUIDE_2026_12_02__ "How to use OSHI": by itself once on a new profile,
+                // then from Settings › Help and the app menu. Not while the app is locked.
+                LaunchedEffect(Unit) { com.oshi.desktop.ui.components.FirstRunGuide.showIfFirstRun() }
+                if (com.oshi.desktop.ui.components.FirstRunGuide.open.value && !com.oshi.desktop.store.AppLock.locked) {
+                    com.oshi.desktop.ui.components.TourLessonPickerDialog()
+                }
+                // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ "Show me": the coach mark over the whole
+                // window, above the panes and below the lock screen and calls. A lesson (re)start
+                // returns to the chat list; the Feed switch hears the same request (Shell).
+                if (!com.oshi.desktop.store.AppLock.locked) {
+                    com.oshi.desktop.ui.components.TourLayer(onGoToChats = {
+                        model.go(Destination.MESSAGES)
+                        model.select(null)
+                    })
+                }
                 }
                 // __DESKTOP_APP_LOCK_2027__ over everything but a call: a ringing call is
                 // answered from the lock screen, as on a locked phone.
@@ -703,6 +775,29 @@ private fun Shell(
     val today = remember(state, dayTick) { LocalDate.now() }
 
     var half by remember { mutableStateOf(ConversationFilter.Half.MESSAGES) }
+    // __CHANNEL_FEED_DESKTOP_2026_12_04__ "Chats | Feed" (session-local, like the half).
+    var feedMode by remember { mutableStateOf(false) }
+    // __FEED_V2_2026_12_08__ the public Feed ("Discover"), one per client; "View" opens it on New.
+    val publicFeed = remember(client) {
+        com.oshi.desktop.ui.state.PublicFeedModel(
+            com.oshi.desktop.ui.components.FeedWiring.host(client, model, copy = { copyToClipboard(it) }, openUrl = { openInBrowser(it) },
+                onOpenChannel = { feedMode = false }),
+        )
+    }
+    val showFeed = com.oshi.desktop.ui.state.FeedBridge.showFeedRequests
+    LaunchedEffect(showFeed) {
+        if (showFeed > 0) {
+            feedMode = true
+            model.go(Destination.MESSAGES)
+            com.oshi.desktop.ui.state.FeedBridge.tab = com.oshi.desktop.ui.state.FeedBridge.Tab.DISCOVER
+            publicFeed.chooseSort(com.oshi.desktop.ui.state.PublicFeedModel.Sort.NEW)
+        }
+    }
+    // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ a lesson (re)starts from the plain chat list.
+    val tourRequest = com.oshi.desktop.ui.components.Tour.goToChatsRequest
+    LaunchedEffect(tourRequest) {
+        if (tourRequest > 0) { feedMode = false; half = ConversationFilter.Half.MESSAGES }
+    }
 
     BusyWatcher(state, drafts)
 
@@ -715,6 +810,14 @@ private fun Shell(
                 options = destinationLabels(),
                 selectedIndex = DESTINATIONS.indexOf(state.destination),
                 onSelect = { model.go(DESTINATIONS[it]) },
+                // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ "Click AI / New at the top of the window."
+                itemModifier = { i ->
+                    when (DESTINATIONS[i]) {
+                        Destination.AI -> Modifier.tourTarget(TourTarget.DEST_AI)
+                        Destination.NEW -> Modifier.tourTarget(TourTarget.DEST_NEW)
+                        else -> Modifier
+                    }
+                },
             )
         }
         Hairline()
@@ -731,6 +834,14 @@ private fun Shell(
                 onUseModel = { ai.useModel(it) },
                 onAsk = { ai.ask(it) },
                 onForget = { ai.forget() },
+                // __N8_AI_HISTORY_2026_12_02__ / __N8_AI_MODELS_2026_12_02__
+                actions = com.oshi.desktop.ui.components.AiPaneActions(
+                    onOpenChat = ai::openChat,
+                    onRenameChat = ai::renameChat,
+                    onDeleteChat = ai::deleteChat,
+                    onRemoveModel = ai::removeModel,
+                    removalDeletesFile = ai::removalDeletesFile,
+                ),
             )
             Destination.PLACES -> PlacesPane(
                 state = placesState,
@@ -828,6 +939,9 @@ private fun Shell(
                 onQuery = { query = it },
                 half = half,
                 onHalf = { half = it },
+                feedMode = feedMode,
+                onFeedMode = { feedMode = it },
+                publicFeed = publicFeed,
                 revealed = revealed,
                 today = today,
                 onPickFile = onPickFile,
@@ -873,6 +987,9 @@ private fun MessagesDestination(
     onQuery: (String) -> Unit,
     half: ConversationFilter.Half,
     onHalf: (ConversationFilter.Half) -> Unit,
+    feedMode: Boolean,
+    onFeedMode: (Boolean) -> Unit,
+    publicFeed: com.oshi.desktop.ui.state.PublicFeedModel,
     revealed: SnapshotStateMap<String, Unit>,
     today: LocalDate,
     onPickFile: () -> File?,
@@ -905,8 +1022,8 @@ private fun MessagesDestination(
             onQuery = onQuery,
             half = half,
             onHalf = onHalf,
-            onSelect = { model.select(it) },
-            onShow = { model.show(it) },
+            onSelect = { onFeedMode(false); model.select(it) },
+            onShow = { onFeedMode(false); model.show(it) },
             onCreateGroup = { name, members -> model.createGroup(name, members) },
             today = today,
             badge = badge,
@@ -919,9 +1036,24 @@ private fun MessagesDestination(
             onMarkRead = { model.markConversationRead(it) },
             onDeleteConversation = { model.deleteConversation(it) },
             textMatches = { model.conversationsContaining(it) },
+            feedMode = feedMode,
+            onFeedMode = onFeedMode,
         )
         Box(Modifier.width(Metrics.hairline).fillMaxHeight().background(OshiTheme.separator))
         Box(Modifier.weight(1f).fillMaxHeight()) {
+            // __CHANNEL_FEED_DESKTOP_2026_12_04__ the Feed takes the pane beside the list.
+            // __FEED_V2_2026_12_08__ Discover (public Feed) | Following (the channels you are in).
+            if (feedMode) com.oshi.desktop.ui.components.FeedArea(publicFeed) {
+                com.oshi.desktop.ui.components.ChannelFeedPane(
+                    model = model,
+                    today = today,
+                    revision = state.conversations,
+                    onOpenChannel = { gid, post -> onFeedMode(false); model.openChannel(gid, post) },
+                    onDiscover = { onFeedMode(false); model.show(Pane.DISCOVER_GROUPS) },
+                    onReport = { gid, reason, details, block -> model.report(gid, true, reason, details, block) },
+                    titled = false,
+                )
+            } else
             when (state.pane) {
                 Pane.MAIL -> com.oshi.desktop.ui.components.MailPane(mail, onPickFile)
                 Pane.ACCOUNT -> AccountPane(
@@ -1061,6 +1193,9 @@ private fun MessagesDestination(
                             // __CHAT_QR_SCAN_2026_11_30__ the in-chat QR scanner's auto-send: ordinary text
                             // messages through the model's normal client calls; the typed draft is untouched.
                             onSendScanned = { texts, done -> model.sendScanned(thread.conversationId, texts, done) },
+                            // __NEXT_UNREAD_CHAT_2026_12_02__ the pill / overscroll to the next unread chat.
+                            nextChat = com.oshi.desktop.ui.state.NextUnreadChat.pick(state.conversations, thread.conversationId, ChatListSettings.merged),
+                            onOpenNextChat = { id -> model.select(id) },
                             // __VIDEO_NOTE_2026_09_24__ the sealed MP4 stays as our own bubble (not discarded).
                             onVideoNote = { file, meta -> model.attach(file, com.oshi.desktop.store.MediaType.VIDEO, videoNote = meta) },
                             onRenameGroup = { model.renameGroup(thread.conversationId, it) },
@@ -1095,6 +1230,13 @@ private fun MessagesDestination(
                                 onSetWelcome = { model.setGroupWelcome(thread.conversationId, it) },
                                 onSetAdminDMs = { model.setGroupAdminDMs(thread.conversationId, it) },
                                 onSetComments = { model.setGroupComments(thread.conversationId, it) },
+                                // __CHANNEL_WEB_2026_11_26__ PUBLIC_CHANNEL_WEB_SPEC §9.1.
+                                onSetWebPreview = { model.setGroupWebPreview(thread.conversationId, it) },
+                                onSetWebIndexing = { model.setGroupWebIndexing(thread.conversationId, it) },
+                                onOpenUrl = { openInBrowser(it) },
+                                // __FEED_V2_2026_12_08__ §B.6 "Feed" in the channel info.
+                                onOpenFeed = client.channelFeedInfo(thread.conversationId)?.let { { com.oshi.desktop.ui.state.FeedBridge.publishFor = thread.conversationId } },
+                                feedMode = client.channelFeedInfo(thread.conversationId)?.config?.mode,
                                 onUnban = { model.unbanGroupMember(thread.conversationId, it) },
                                 onMessageAdmin = model::replyPrivatelyToMember,
                                 onDissolve = { model.dissolveGroup(thread.conversationId) },
@@ -1117,6 +1259,9 @@ private fun MessagesDestination(
                             onDeleteForMe = model::deleteMessageForMe,
                             onForward = model::forwardMessageToMany,   // __FORWARD_MANY_DESKTOP_2027__
                             onReplyPrivately = model::beginPrivateReply,   // __REPLY_PRIVATELY_DESKTOP_2027__
+                            onWebLink = model::openWebLink,   // __CHANNEL_WEB_2026_11_26__
+                            // __FEED_V2_2026_12_08__ §B.6 Post to / Remove from Feed.
+                            onFeedPost = { id, on -> com.oshi.desktop.ui.components.FeedWiring.toggle(client, thread.conversationId, id, on); model.refresh() },
                             onVote = model::votePoll,   // __DESKTOP_POLLS_2026_10_29__
                             onCreatePoll = { q, opts, multi, anon, closes -> model.createPoll(q, opts, multi, anon, closes) },
                             onSendLocation = { la, lo, label -> model.sendLocationPing(la, lo, label) },
@@ -1128,6 +1273,7 @@ private fun MessagesDestination(
                                 { state.contacts.firstOrNull { it.address == thread.conversationId }?.let(host::open) }
                             },
                             onSetOfflineOnly = model::setOfflineOnly,
+                            onSetAdvancedPrivacy = model::setAdvancedPrivacy,   // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__
                             onCopy = { copyToClipboard(it) },
                             onPickMention = model::pickMention,   // __MENTIONS_2026_09_23__
                             // __DESKTOP_REPORT_2026_09_23__ contacts and groups only (not bots / radio).
@@ -1286,6 +1432,22 @@ private fun pickFile(owner: java.awt.Frame): File? {
  * there. Getting this wrong is not a compile error and not a crash — it is a menu item
  * with a chord printed beside it that either does nothing or fights the OS.
  */
+/**
+ * __NEXT_UNREAD_CHAT_2026_12_02__ Open the next unread chat (`NextUnreadChat.pick`), sliding it
+ * in when the thread pane is on screen. False (nothing to open) lets the key fall through.
+ */
+private fun openNextUnread(state: ShellState, model: ChatShellModel): Boolean {
+    val next = com.oshi.desktop.ui.state.NextUnreadChat.pick(state.conversations, state.selectedId, ChatListSettings.merged)
+        ?: return false
+    if (state.thread != null) com.oshi.desktop.ui.components.NextChatMotion.arm(next.id)
+    model.select(next.id)
+    return true
+}
+
+/** The chord as the platform writes it: ⌥⇧↓ on a Mac, Alt+Shift+↓ elsewhere. */
+internal fun nextUnreadChordLabel(isMac: Boolean = MacDesktopIntegration.isMac): String =
+    if (isMac) "⌥⇧↓" else "Alt+Shift+↓"
+
 internal fun menuShortcut(key: Key, isMac: Boolean = MacDesktopIntegration.isMac, shift: Boolean = false): KeyShortcut =
     if (isMac) KeyShortcut(key, meta = true, shift = shift)
     else KeyShortcut(key, ctrl = true, shift = shift)

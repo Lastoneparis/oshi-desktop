@@ -166,6 +166,21 @@ object ControlPrefix {
     const val POLL_VOTE = "📊POLL_VOTE📊"
     const val OFFLINE_ONLY = "🔒OFFLINE_ONLY🔒"
 
+    /**
+     * __ADV_CHAT_PRIVACY_2026_11_26__ `🛡ADV_PRIVACY🛡` — "advanced chat privacy" switched on or
+     * off in this conversation (iOS `OSHIControlPayload.advancedPrivacyPrefix`, Android
+     * `OSHIControlPayload.ADV_PRIVACY_WIRE`). Body: [AdvancedPrivacyPayload] JSON.
+     *
+     * Canonical WITHOUT U+FE0F, exactly as iOS's catalog lists it and as both phones send it.
+     * The REVERSE of the usual problem: a keyboard-typed spelling may carry the selector after
+     * each shield, so [variants] adds that spelling as a receive-only twin (iOS does the same,
+     * `shieldWithSelector`). Nothing here ever emits it.
+     *
+     * RENDERED (a centred notice naming who switched it), but never unread, never a banner and
+     * never a push — see [isQuietNotice] and [silentNoPushPrefixes].
+     */
+    const val ADV_PRIVACY = "\uD83D\uDEE1ADV_PRIVACY\uD83D\uDEE1"
+
     const val REPLY = "💬REPLY💬"
     const val FORWARDED = "➡️FORWARDED➡️"
 
@@ -204,6 +219,7 @@ object ControlPrefix {
         Entry(BLOCKED_NOTICE, Kind.RENDERED),
         Entry(POLL, Kind.RENDERED),
         Entry(OFFLINE_ONLY, Kind.RENDERED),
+        Entry(ADV_PRIVACY, Kind.RENDERED),
         Entry(MEDIA_MARKER, Kind.RENDERED),
 
         Entry(REPLY, Kind.ENVELOPE),
@@ -223,7 +239,18 @@ object ControlPrefix {
     val silentNoPushPrefixes: List<String> = listOf(
         DELIVERY_RECEIPT, READ_RECEIPT, PROFILE_UPDATE, PROFILE_REQUEST,
         LINKS_VISIBILITY, WALLPAPER_UPDATE, TYPING_IOS, TYPING_ANDROID,
+        // __ADV_CHAT_PRIVACY_2026_11_26__ iOS `renderedButNotWorthWaking` (→ `pushSilentPrefixes`):
+        // a settings change wakes nobody.
+        ADV_PRIVACY,
     )
+
+    /**
+     * __ADV_CHAT_PRIVACY_2026_11_26__ iOS `isQuietNotice`, Android `neverNotifies`: a row of the
+     * thread that is NOT counted as unread and raises NO notification. Drawn, and the list may
+     * show it as the last line, but nobody is told — a banner reading "X turned on advanced
+     * chat privacy" would itself leak that the conversation exists.
+     */
+    fun isQuietNotice(text: String?): Boolean = text != null && match(text) == ADV_PRIVACY
 
     private data class Variant(val spelling: String, val canonical: String, val kind: Kind)
 
@@ -239,12 +266,17 @@ object ControlPrefix {
      */
     const val VS16 = "\uFE0F"
 
+    /** U+1F6E1 SHIELD, bare. */
+    private const val SHIELD = "\uD83D\uDEE1"
+
     private val variants: List<Variant> = buildList {
         for (e in catalog) {
             add(Variant(e.prefix, e.prefix, e.kind))
             val stripped = e.prefix.replace(VS16, "")
             if (stripped != e.prefix) add(Variant(stripped, e.prefix, e.kind))
         }
+        // __ADV_CHAT_PRIVACY_2026_11_26__ the selector spelling of the bare shield, receive-only.
+        add(Variant(ADV_PRIVACY.replace(SHIELD, SHIELD + VS16), ADV_PRIVACY, Kind.RENDERED))
     }.sortedByDescending { it.spelling.length }
 
     /**

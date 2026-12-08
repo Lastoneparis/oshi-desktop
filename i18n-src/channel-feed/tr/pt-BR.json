@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Conversas",
+  "desktop.feed.switch_feed": "Feed",
+  "desktop.feed.privacy": "Criado neste computador a partir das mensagens que você já tem: nada é enviado, nada é classificado e funciona offline.",
+  "desktop.feed.empty_title": "Seu feed está vazio",
+  "desktop.feed.empty_no_posts_title": "Nenhuma publicação ainda",
+  "desktop.feed.empty_body": "O feed reúne as publicações dos seus canais em um só fluxo, das mais recentes às mais antigas.",
+  "desktop.feed.open_channel": "Abrir canal",
+  "desktop.feed.post_options": "Opções de %@",
+  "desktop.feed.mute": "Silenciar no feed",
+  "desktop.feed.report": "Denunciar canal",
+  "desktop.feed.unread": "Não lida",
+  "desktop.feed.post_a11y": "Publicação de %1$@, %2$@",
+  "desktop.feed.hidden_count": "Ocultos no feed: %d",
+  "desktop.feed.manage": "Gerenciar",
+  "desktop.feed.hidden_title": "Ocultos no feed",
+  "desktop.feed.show": "Mostrar no feed",
+  "desktop.feed.end": "Isso é tudo o que há neste computador."
+}

@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Bạn muốn học gì?",
+  "desktop.tour.pick_sub": "Chọn một bài: chúng tôi chỉ cho bạn chỗ cần nhấp, ngay trong cửa sổ thật.",
+  "desktop.tour.show_me": "Chỉ cho tôi",
+  "desktop.tour.learned": "Đã học",
+  "desktop.tour.later": "Để sau",
+  "desktop.tour.click": "Nhấp vào %@.",
+  "desktop.tour.open_chat": "Mở một cuộc trò chuyện.",
+  "desktop.tour.price_type": "Gõ @ và một mã viết hoa: @AAPL cho Apple, @BTC cho bitcoin.",
+  "desktop.tour.insert": "Gõ %@ giúp tôi",
+  "desktop.tour.nudge": "Nhấp vào vùng được tô sáng",
+  "desktop.tour.exit": "Thoát hướng dẫn",
+  "desktop.tour.lost": "Không tìm thấy? Hãy bắt đầu lại.",
+  "desktop.tour.show_again": "Chỉ lại lần nữa",
+  "desktop.tour.needs_chat": "Việc này cần một cuộc trò chuyện. Hãy thêm ai đó trước rồi quay lại.",
+  "desktop.tour.done_title": "Làm tốt lắm!",
+  "desktop.tour.done_add": "Khi họ chấp nhận, họ sẽ xuất hiện trong các cuộc trò chuyện của bạn.",
+  "desktop.tour.done_generic": "Giờ bạn đã tự làm được.",
+  "desktop.tour.next_lesson": "Bài tiếp theo",
+  "desktop.tour.keys_next": "Enter: tiếp · Esc: thoát",
+  "desktop.tour.keys_exit": "Esc: thoát hướng dẫn"
+}

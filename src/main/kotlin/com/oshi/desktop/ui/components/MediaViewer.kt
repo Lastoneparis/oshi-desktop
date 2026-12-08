@@ -484,6 +484,12 @@ data class MediaViewerTarget(
     val fileName: String,
     /** The row was marked view once and the user revealed it. Suppresses reveal-in-folder. */
     val viewOnce: Boolean,
+    /**
+     * 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ Someone else's media in a conversation with advanced
+     * chat privacy on: viewable here, but no "Save a copy", no "Open in another app" and no
+     * "Show in folder". Set only by `guardedMediaOpener` / the gallery.
+     */
+    val saveBlocked: Boolean = false,
 ) {
     companion object {
         /**
@@ -917,6 +923,11 @@ private fun ViewerFooter(target: MediaViewerTarget) {
         // longer resolved still offered "Show in folder" (seen in
         // `build/screens/viewer-04-video.png`), which is a button that can only apologise.
         val here = remember(target.path) { File(target.path).isFile }
+        // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ every way out of OSHI is withheld, and said so.
+        if (target.saveBlocked) {
+            AdvancedPrivacySaveBlockedLine()
+            return@Column
+        }
         // __LOCAL_DATA_AT_REST_2026_09_22__ A sealed attachment is ciphertext on disk:
         // revealing it in a file manager would hand over a file nothing else can open. It
         // gets the two things a person actually wanted from "show in folder" instead —

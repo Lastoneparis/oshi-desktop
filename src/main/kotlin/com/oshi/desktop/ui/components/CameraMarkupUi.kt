@@ -51,6 +51,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.oshi.desktop.i18n.t
@@ -91,6 +93,7 @@ fun CameraPanel(
     previewFrame: ImageBitmap? = null,
     initialError: String? = null,
     startCamera: Boolean = true,
+    initialEffectsOpen: Boolean = false,
 ) {
     val camera = remember { cameraFactory() }
     var frame by remember { mutableStateOf(previewFrame) }
@@ -98,6 +101,19 @@ fun CameraPanel(
     var recording by remember { mutableStateOf(false) }
     var elapsed by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
+    // __LIVE_CAMERA_EFFECTS_2026_12_02__ the Effects bar, and the filter-name toast.
+    var effectsOpen by remember { mutableStateOf(initialEffectsOpen) }
+    var effectsTab by remember { mutableStateOf(EffectsTab.BACKGROUND) }
+    var toast by remember { mutableStateOf<String?>(null) }
+    var toastSeq by remember { mutableLongStateOf(0L) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    fun stepFilter(delta: Int) {
+        val next = com.oshi.desktop.media.effects.CameraEffectsSettings.effects.filter.step(delta)
+        com.oshi.desktop.media.effects.CameraEffectsSettings.update { it.copy(filter = next) }
+        toast = t(next.nameKey); toastSeq++
+    }
+    LaunchedEffect(toastSeq) { if (toast != null) { kotlinx.coroutines.delay(1_200); toast = null } }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     fun stopRecording() {
         if (!recording) return
@@ -135,13 +151,31 @@ fun CameraPanel(
     }
 
     Column(
-        Modifier.fillMaxWidth().background(OshiTheme.surface).padding(OshiTheme.lg),
+        Modifier.fillMaxWidth().background(OshiTheme.surface)
+            // ← / → switch filters while the camera panel has focus.
+            .focusRequester(focus)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionLeft -> { stepFilter(-1); true }
+                    Key.DirectionRight -> { stepFilter(1); true }
+                    else -> false
+                }
+            }
+            .padding(OshiTheme.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(OshiTheme.md),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(t("chat.camera"), style = OshiTheme.typography.titleSmall, color = Ink.strong, modifier = Modifier.weight(1f))
             if (recording) ToolPill("● " + com.oshi.desktop.media.VideoNoteFormat.formatDuration(elapsed), color = OshiTheme.danger)
+            Spacer(Modifier.width(OshiTheme.sm))
+            ToolButton(
+                if (effectsOpen) t("desktop.camera.effects.hide") else t("desktop.camera.effects"),
+                icon = ToolGlyph.SPARKLE,
+                style = if (effectsOpen) ToolButtonStyle.SECONDARY else ToolButtonStyle.QUIET,
+            ) { effectsOpen = !effectsOpen; runCatching { focus.requestFocus() } }
             Spacer(Modifier.width(OshiTheme.sm))
             GlyphButton(Glyph.CLOSE, t("common.cancel"), size = 30.dp, glyphSize = 15.dp) { onClose() }
         }
@@ -159,6 +193,16 @@ fun CameraPanel(
                 f != null -> Image(f, contentDescription = t("chat.camera"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                 else -> Text(t("conv.new.opening_camera"), style = OshiTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
             }
+            toast?.let {
+                Text(
+                    it,
+                    style = OshiTheme.typography.titleSmall,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = OshiTheme.md)
+                        .clip(OshiTheme.radiusMd).background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = OshiTheme.md, vertical = OshiTheme.xs),
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm), verticalAlignment = Alignment.CenterVertically) {
             val ready = frame != null && error == null && !busy
@@ -171,7 +215,8 @@ fun CameraPanel(
                 ToolButton(t("pc.camera.stop_send"), icon = ToolGlyph.SEND, style = ToolButtonStyle.DANGER) { stopRecording() }
             }
         }
-        ToolHint(t("pc.camera.hint"))
+        if (effectsOpen) CameraEffectsBar(effectsTab, { effectsTab = it }, Modifier.widthIn(max = 640.dp))
+        else ToolHint(t("pc.camera.hint"))
     }
 }
 

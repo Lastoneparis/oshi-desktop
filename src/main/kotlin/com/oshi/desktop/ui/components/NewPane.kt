@@ -142,7 +142,10 @@ fun NewPane(
                             Spacer(Modifier.height(OshiTheme.xs))
                             Text(t("conv.new.paste_hint"), style = OshiTheme.typography.bodySmall, color = Ink.soft)
                             Spacer(Modifier.height(OshiTheme.lg))
-                            PasteField(value = pasted, onValue = { pasted = it }, placeholder = t("new.paste.placeholder"))
+                            // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ the Add someone lesson points here.
+                            Box(Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.NEW_PASTE)) {
+                                PasteField(value = pasted, onValue = { pasted = it }, placeholder = t("new.paste.placeholder"))
+                            }
                             // __BOTS_PHASE1_2026_11_24__ `@` + a name searches public bots (to add one to a group or channel).
                             if (pasted.trimStart().startsWith("@")) {
                                 Spacer(Modifier.height(OshiTheme.md))
@@ -166,7 +169,8 @@ fun NewPane(
                                         )
                                     }
                                 }
-                                GlyphButton(Glyph.CAMERA, if (scanning) t("conv.new.stop_camera") else t("a11y.scan_qr"), active = scanning) {
+                                GlyphButton(Glyph.CAMERA, if (scanning) t("conv.new.stop_camera") else t("a11y.scan_qr"), active = scanning,
+                                    modifier = Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.NEW_SCAN)) {
                                     if (scanning) scanner.stop() else startScan()
                                 }
                             }
@@ -223,7 +227,7 @@ fun NewPane(
                                 Spacer(Modifier.height(OshiTheme.md))
                                 Row(horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm)) {
                                     PrimaryButton(t("settings.qr.copyAddress")) { onCopy(state.selfAddress) }
-                                    GlyphButton(Glyph.LINK, t("conv.new.copy_share_text")) { onCopy(state.shareText) }
+                                    GlyphButton(Glyph.LINK, t("conv.new.copy_share_text"), modifier = Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.NEW_SHARE)) { onCopy(state.shareText) }
                                 }
                             }
                         }

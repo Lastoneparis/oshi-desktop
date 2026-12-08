@@ -334,8 +334,31 @@ object BackdropBlur {
     /** Frosted bars currently on screen; the governor only counts frames while there are some. */
     internal val barsOnScreen = java.util.concurrent.atomic.AtomicInteger(0)
 
-    /** The blur's radius in dp (Skia sigma is half of it). */
-    val RADIUS = 24.dp
+    /**
+     * The blur's radius in dp (Skia sigma is half of it).
+     * __N9_FROSTED_BARS_2026_12_02__ 24 → 32 dp: at 24 the bubbles under the bar stayed
+     * readable as shapes and the bar read as tinted plastic, not frosted glass.
+     */
+    val RADIUS = 32.dp
+
+    /**
+     * __N9_FROSTED_BARS_2026_12_02__ Saturation applied to the blurred backdrop (1 = none), the
+     * "vibrancy" of iOS/macOS materials: a blur alone greys colours out, and with the tint on top
+     * the bar looked like a flat translucent fill. Applied to the blurred copy only.
+     */
+    const val SATURATION = 1.6f
+
+    internal fun saturate(input: org.jetbrains.skia.ImageFilter, s: Float = SATURATION): org.jetbrains.skia.ImageFilter {
+        if (s == 1f) return input
+        val r = 0.2126f; val g = 0.7152f; val b = 0.0722f
+        val m = org.jetbrains.skia.ColorMatrix(
+            r * (1 - s) + s, g * (1 - s), b * (1 - s), 0f, 0f,
+            r * (1 - s), g * (1 - s) + s, b * (1 - s), 0f, 0f,
+            r * (1 - s), g * (1 - s), b * (1 - s) + s, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+        return org.jetbrains.skia.ImageFilter.makeColorFilter(org.jetbrains.skia.ColorFilter.makeMatrix(m), input, null)
+    }
 
     /**
      * The backdrop filter: blur at 1/[downscale] of the resolution, then scale back up. A blur
@@ -346,11 +369,11 @@ object BackdropBlur {
      */
     internal fun filter(sigma: Float, downscale: Float = DOWNSCALE): org.jetbrains.skia.ImageFilter {
         val f = downscale
-        if (f <= 1f) return org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.CLAMP)
+        if (f <= 1f) return saturate(org.jetbrains.skia.ImageFilter.makeBlur(sigma, sigma, org.jetbrains.skia.FilterTileMode.CLAMP))
         val linear = org.jetbrains.skia.FilterMipmap(org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.MipmapMode.NONE)
         val down = org.jetbrains.skia.ImageFilter.makeMatrixTransform(org.jetbrains.skia.Matrix33.makeScale(1f / f), linear, null)
         val blur = org.jetbrains.skia.ImageFilter.makeBlur(sigma / f, sigma / f, org.jetbrains.skia.FilterTileMode.CLAMP, down)
-        return org.jetbrains.skia.ImageFilter.makeMatrixTransform(org.jetbrains.skia.Matrix33.makeScale(f), linear, blur)
+        return org.jetbrains.skia.ImageFilter.makeMatrixTransform(org.jetbrains.skia.Matrix33.makeScale(f), linear, saturate(blur))
     }
 
     /** 1 = full-resolution blur. Read at draw time; tests compare the two. */
@@ -413,11 +436,15 @@ object BackdropBlur {
     }
 }
 
-/** Tint alpha of a frosted bar over a blurred thread (no glass). */
-internal const val FROST_ALPHA = 0.62f
+/**
+ * Tint alpha of a frosted bar over a blurred thread (no glass).
+ * __N9_FROSTED_BARS_2026_12_02__ 0.62 → 0.50: the tint was doing most of the work, so the bar
+ * read as a tinted translucent strip; the wider, saturated blur now carries the frost.
+ */
+internal const val FROST_ALPHA = 0.50f
 
 /** With glass on, the `background` wash under the glass fill is thinner: the glass adds its own. */
-internal const val FROST_GLASS_ALPHA = 0.40f
+internal const val FROST_GLASS_ALPHA = 0.32f
 
 /** Without blur the bar is nearly opaque, so text never sits on a sharp message. */
 internal const val SOLID_ALPHA = 0.94f

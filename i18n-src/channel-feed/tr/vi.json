@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Trò chuyện",
+  "desktop.feed.switch_feed": "Bảng tin",
+  "desktop.feed.privacy": "Được tạo trên máy tính này từ các tin nhắn bạn đã có: không gửi gì, không xếp hạng gì, hoạt động ngoại tuyến.",
+  "desktop.feed.empty_title": "Bảng tin của bạn đang trống",
+  "desktop.feed.empty_no_posts_title": "Chưa có bài đăng",
+  "desktop.feed.empty_body": "Bảng tin gom bài đăng từ các kênh của bạn thành một luồng, mới nhất ở trên.",
+  "desktop.feed.open_channel": "Mở kênh",
+  "desktop.feed.post_options": "Tùy chọn cho %@",
+  "desktop.feed.mute": "Ẩn trong Bảng tin",
+  "desktop.feed.report": "Báo cáo kênh",
+  "desktop.feed.unread": "Chưa đọc",
+  "desktop.feed.post_a11y": "Bài đăng từ %1$@, %2$@",
+  "desktop.feed.hidden_count": "Đã ẩn khỏi Bảng tin: %d",
+  "desktop.feed.manage": "Quản lý",
+  "desktop.feed.hidden_title": "Đã ẩn khỏi Bảng tin",
+  "desktop.feed.show": "Hiện trong Bảng tin",
+  "desktop.feed.end": "Đó là tất cả những gì có trên máy tính này."
+}

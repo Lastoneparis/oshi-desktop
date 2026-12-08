@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Chattar",
+  "desktop.feed.switch_feed": "Flöde",
+  "desktop.feed.privacy": "Byggs på den här datorn av meddelanden du redan har: inget skickas, inget rangordnas och det fungerar offline.",
+  "desktop.feed.empty_title": "Ditt flöde är tomt",
+  "desktop.feed.empty_no_posts_title": "Inga inlägg än",
+  "desktop.feed.empty_body": "Flödet samlar inläggen från dina kanaler i en ström, nyaste först.",
+  "desktop.feed.open_channel": "Öppna kanal",
+  "desktop.feed.post_options": "Alternativ för %@",
+  "desktop.feed.mute": "Tysta i flödet",
+  "desktop.feed.report": "Anmäl kanal",
+  "desktop.feed.unread": "Oläst",
+  "desktop.feed.post_a11y": "Inlägg från %1$@, %2$@",
+  "desktop.feed.hidden_count": "Dolda i flödet: %d",
+  "desktop.feed.manage": "Hantera",
+  "desktop.feed.hidden_title": "Dolda i flödet",
+  "desktop.feed.show": "Visa i flödet",
+  "desktop.feed.end": "Det är allt som finns på den här datorn."
+}

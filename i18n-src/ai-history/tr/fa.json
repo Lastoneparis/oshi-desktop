@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "مدل‌ها",
+  "desktop.ai.models.add": "افزودن مدل…",
+  "desktop.ai.models.in_folder": "در پوشهٔ مدل‌های OSHI",
+  "desktop.ai.models.remove_delete": "‏%@ در پوشهٔ مدل‌های OSHI است: حذف آن، فایل را از این رایانه پاک می‌کند.",
+  "desktop.ai.models.remove_unlink": "‏OSHI ‏%@ را فراموش می‌کند. خود فایل سر جایش می‌ماند.",
+  "desktop.ai.models.deleted": "‏%@ پاک شد.",
+  "desktop.ai.models.unlinked": "‏%@ از OSHI حذف شد. به فایل دست زده نشد.",
+  "desktop.ai.chat.rename": "تغییر نام",
+  "desktop.ai.chat.delete": "حذف گفتگو",
+  "desktop.ai.chat.delete_confirm": "«%@» حذف شود؟ گفتگوها فقط روی این رایانه نگه داشته می‌شوند."
+}

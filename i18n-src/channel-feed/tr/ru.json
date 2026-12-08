@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Чаты",
+  "desktop.feed.switch_feed": "Лента",
+  "desktop.feed.privacy": "Собирается на этом компьютере из уже имеющихся сообщений: ничего не отправляется, ничего не ранжируется, работает офлайн.",
+  "desktop.feed.empty_title": "Ваша лента пуста",
+  "desktop.feed.empty_no_posts_title": "Пока нет публикаций",
+  "desktop.feed.empty_body": "Лента собирает публикации ваших каналов в один поток, новые сверху.",
+  "desktop.feed.open_channel": "Открыть канал",
+  "desktop.feed.post_options": "Параметры: %@",
+  "desktop.feed.mute": "Скрыть в ленте",
+  "desktop.feed.report": "Пожаловаться на канал",
+  "desktop.feed.unread": "Не прочитано",
+  "desktop.feed.post_a11y": "Публикация: %1$@, %2$@",
+  "desktop.feed.hidden_count": "Скрыто из ленты: %d",
+  "desktop.feed.manage": "Управлять",
+  "desktop.feed.hidden_title": "Скрыто из ленты",
+  "desktop.feed.show": "Показывать в ленте",
+  "desktop.feed.end": "Это всё, что есть на этом компьютере."
+}

@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Μοντέλα",
+  "desktop.ai.models.add": "Προσθήκη μοντέλου…",
+  "desktop.ai.models.in_folder": "Στον φάκελο μοντέλων του OSHI",
+  "desktop.ai.models.remove_delete": "Το %@ βρίσκεται στον φάκελο μοντέλων του OSHI: η αφαίρεσή του διαγράφει το αρχείο από αυτόν τον υπολογιστή.",
+  "desktop.ai.models.remove_unlink": "Το OSHI θα ξεχάσει το %@. Το ίδιο το αρχείο μένει εκεί που είναι.",
+  "desktop.ai.models.deleted": "Το %@ διαγράφηκε.",
+  "desktop.ai.models.unlinked": "Το %@ αφαιρέθηκε από το OSHI. Το αρχείο δεν άλλαξε.",
+  "desktop.ai.chat.rename": "Μετονομασία",
+  "desktop.ai.chat.delete": "Διαγραφή συνομιλίας",
+  "desktop.ai.chat.delete_confirm": "Διαγραφή «%@»; Οι συνομιλίες φυλάσσονται μόνο σε αυτόν τον υπολογιστή."
+}

@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Discussions",
+  "desktop.feed.switch_feed": "Fil",
+  "desktop.feed.privacy": "Construit sur cet ordinateur à partir des messages que vous avez déjà : rien n’est envoyé, rien n’est classé, il fonctionne hors ligne.",
+  "desktop.feed.empty_title": "Votre fil est vide",
+  "desktop.feed.empty_no_posts_title": "Aucune publication",
+  "desktop.feed.empty_body": "Le fil réunit les publications de vos canaux en un seul flux, des plus récentes aux plus anciennes.",
+  "desktop.feed.open_channel": "Ouvrir le canal",
+  "desktop.feed.post_options": "Options pour %@",
+  "desktop.feed.mute": "Masquer dans le fil",
+  "desktop.feed.report": "Signaler le canal",
+  "desktop.feed.unread": "Non lu",
+  "desktop.feed.post_a11y": "Publication de %1$@, %2$@",
+  "desktop.feed.hidden_count": "Masqués du fil : %d",
+  "desktop.feed.manage": "Gérer",
+  "desktop.feed.hidden_title": "Masqués du fil",
+  "desktop.feed.show": "Afficher dans le fil",
+  "desktop.feed.end": "C’est tout ce que contient cet ordinateur."
+}

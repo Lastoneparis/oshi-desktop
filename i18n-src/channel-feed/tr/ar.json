@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "الدردشات",
+  "desktop.feed.switch_feed": "الموجز",
+  "desktop.feed.privacy": "يُبنى على هذا الحاسوب من الرسائل الموجودة لديك: لا يُرسل شيء، ولا يُرتَّب شيء، ويعمل دون اتصال.",
+  "desktop.feed.empty_title": "موجزك فارغ",
+  "desktop.feed.empty_no_posts_title": "لا توجد منشورات بعد",
+  "desktop.feed.empty_body": "يجمع الموجز منشورات قنواتك في تدفق واحد، الأحدث أولًا.",
+  "desktop.feed.open_channel": "فتح القناة",
+  "desktop.feed.post_options": "خيارات %@",
+  "desktop.feed.mute": "كتم في الموجز",
+  "desktop.feed.report": "الإبلاغ عن القناة",
+  "desktop.feed.unread": "غير مقروء",
+  "desktop.feed.post_a11y": "منشور من %1$@، %2$@",
+  "desktop.feed.hidden_count": "مخفية من الموجز: %d",
+  "desktop.feed.manage": "إدارة",
+  "desktop.feed.hidden_title": "مخفية من الموجز",
+  "desktop.feed.show": "إظهار في الموجز",
+  "desktop.feed.end": "هذا كل ما يوجد على هذا الحاسوب."
+}

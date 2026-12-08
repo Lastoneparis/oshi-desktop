@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "گفتگوها",
+  "desktop.feed.switch_feed": "فید",
+  "desktop.feed.privacy": "روی همین رایانه از پیام‌هایی که از قبل دارید ساخته می‌شود: چیزی ارسال نمی‌شود، چیزی رتبه‌بندی نمی‌شود و آفلاین هم کار می‌کند.",
+  "desktop.feed.empty_title": "فید شما خالی است",
+  "desktop.feed.empty_no_posts_title": "هنوز پستی نیست",
+  "desktop.feed.empty_body": "فید پست‌های کانال‌های شما را در یک جریان، از جدیدترین، گرد می‌آورد.",
+  "desktop.feed.open_channel": "باز کردن کانال",
+  "desktop.feed.post_options": "گزینه‌های %@",
+  "desktop.feed.mute": "بی‌صدا در فید",
+  "desktop.feed.report": "گزارش کانال",
+  "desktop.feed.unread": "خوانده‌نشده",
+  "desktop.feed.post_a11y": "پست از %1$@، %2$@",
+  "desktop.feed.hidden_count": "پنهان از فید: %d",
+  "desktop.feed.manage": "مدیریت",
+  "desktop.feed.hidden_title": "پنهان از فید",
+  "desktop.feed.show": "نمایش در فید",
+  "desktop.feed.end": "این همهٔ چیزی است که روی این رایانه هست."
+}

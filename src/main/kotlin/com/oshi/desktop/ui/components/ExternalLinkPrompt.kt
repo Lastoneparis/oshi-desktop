@@ -17,14 +17,14 @@ fun ExternalLinkPrompt(onAccept: (String) -> Unit) {
     val p = ExternalLinkGate.pending ?: return
     // __GROUP_INFO_SETTINGS_2026_11_20__ a public group link is confirmed by its own join dialog
     // (name, description, member count from the registry) — see Pending.PublicJoin.
-    if (p is ExternalLinkGate.Pending.PublicJoin || p is ExternalLinkGate.Pending.Bot) {
+    if (p is ExternalLinkGate.Pending.PublicJoin || p is ExternalLinkGate.Pending.Bot || p is ExternalLinkGate.Pending.Channel) {
         androidx.compose.runtime.LaunchedEffect(p) { ExternalLinkGate.accept()?.let(onAccept) }
         return
     }
     val body = when (p) {
         is ExternalLinkGate.Pending.Join -> t("desktop.link.confirm.join", p.groupName, p.inviterShort)
         is ExternalLinkGate.Pending.AddContact -> t("desktop.link.confirm.add", p.addressShort)
-        is ExternalLinkGate.Pending.PublicJoin, is ExternalLinkGate.Pending.Bot -> return
+        is ExternalLinkGate.Pending.PublicJoin, is ExternalLinkGate.Pending.Bot, is ExternalLinkGate.Pending.Channel -> return
     }
     AlertDialog(
         onDismissRequest = { ExternalLinkGate.dismiss() },

@@ -311,11 +311,18 @@ class DeviceMailbox(
             // 404 = the server has no bundle for us (e.g. after a re-register): republish whole.
             when {
                 remaining == null -> OPK_TARGET
-                remaining >= OPK_LOW_WATER -> return
+                // __V2_PQ_HYBRID_2026_11_30__ announce the X-Wing pre-key once, same generation.
+                // __ADV_CHAT_PRIVACY_2026_11_26__ caps drift, as `V2Router.publishBundleIfNeeded`
+                // does for the account bundle: a healthy pool used to mean a new capability bit
+                // stayed unannounced in this device's bundle. Republished ONCE with zero new one-time pre-keys.
+                remaining >= OPK_LOW_WATER ->
+                    if ((com.oshi.messenger.network.v2.V2PostQuantum.ENABLED && !devicePrekeys.pqAnnounced()) ||
+                        st.publishedCaps != V2ConfigGate.MY_CAPS) 0 else return
                 else -> OPK_TARGET - remaining
             }
         }
         val r = keys.publishDevice(deviceId, devicePrekeys, count)
+        if (r.ok && st.publishedCaps != V2ConfigGate.MY_CAPS) { st.publishedCaps = V2ConfigGate.MY_CAPS; save() }
         when {
             r.ok -> log("device mailbox: device bundle published (+$count, server holds ${r.value})")
             r.code == 410 -> onDeviceUnknown()
@@ -644,6 +651,8 @@ class DeviceMailbox(
         val peerDsk = ConcurrentHashMap<String, String>()
         @Volatile var takeoverSpk: String? = null
         @Volatile var takeoverSince = 0L
+        /** __ADV_CHAT_PRIVACY_2026_11_26__ caps last published in THIS device's bundle (-1 = unknown). */
+        @Volatile var publishedCaps = -1
 
         fun save(file: File) {
             val o = JSONObject()
@@ -652,6 +661,7 @@ class DeviceMailbox(
                 .put("knownDevices", JSONArray(knownDevices.toList())).put("newDeviceAlerts", JSONArray(newDeviceAlerts.toList()))
                 .put("pendingApprovalAt", pendingApprovalAt).put("takeoverSince", takeoverSince)
                 .put("peerDsk", JSONObject(HashMap(peerDsk) as Map<*, *>))
+                .put("publishedCaps", publishedCaps)
             holdsAccountBundle?.let { o.put("holdsAccountBundle", it) }
             pendingApproval?.let { o.put("pendingApproval", it) }
             takeoverSpk?.let { o.put("takeoverSpk", it) }
@@ -675,6 +685,7 @@ class DeviceMailbox(
                     o.optJSONObject("peerDsk")?.let { p -> for (k in p.keys()) s.peerDsk[k] = p.getString(k) }
                     s.takeoverSpk = o.optString("takeoverSpk").ifEmpty { null }
                     s.takeoverSince = o.optLong("takeoverSince")
+                    s.publishedCaps = o.optInt("publishedCaps", -1)
                 }
                 // A corrupt file degrades to "not registered": the next tick re-lists and finds
                 // this device on the server (idempotent), so nothing is lost but a round trip.

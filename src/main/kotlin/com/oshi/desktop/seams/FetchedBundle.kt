@@ -24,4 +24,6 @@ data class FetchedBundle(
     val signedPreKey: ByteArray,  // peer X25519 SPK pub (signature verified)
     val oneTimePreKeyId: String?, // null when the server's OPK pool is drained
     val oneTimePreKey: ByteArray?,
+    // __V2_PQ_HYBRID_2026_11_30__ signature-verified X-Wing pre-key; null ⇒ classical X3DH.
+    val pqPreKey: V2PostQuantum.PqPreKey? = null,
 )

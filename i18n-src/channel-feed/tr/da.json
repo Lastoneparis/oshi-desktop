@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Chats",
+  "desktop.feed.switch_feed": "Feed",
+  "desktop.feed.privacy": "Bygget på denne computer ud fra beskeder, du allerede har: intet sendes, intet rangeres, og det virker offline.",
+  "desktop.feed.empty_title": "Dit feed er tomt",
+  "desktop.feed.empty_no_posts_title": "Ingen opslag endnu",
+  "desktop.feed.empty_body": "Feedet samler opslagene fra dine kanaler i én strøm med de nyeste først.",
+  "desktop.feed.open_channel": "Åbn kanal",
+  "desktop.feed.post_options": "Indstillinger for %@",
+  "desktop.feed.mute": "Slå lyd fra i feed",
+  "desktop.feed.report": "Anmeld kanal",
+  "desktop.feed.unread": "Ulæst",
+  "desktop.feed.post_a11y": "Opslag fra %1$@, %2$@",
+  "desktop.feed.hidden_count": "Skjult i feed: %d",
+  "desktop.feed.manage": "Administrer",
+  "desktop.feed.hidden_title": "Skjult i feed",
+  "desktop.feed.show": "Vis i feed",
+  "desktop.feed.end": "Det er alt på denne computer."
+}

@@ -707,7 +707,18 @@ class V2Router(
                 ?: throw V2X3DHException("unknown one-time prekey ${opkId.take(8)}…")
             opkPair = OSHICryptoV2.X25519Pair(priv, OSHICryptoV2.x25519PubFromPriv(priv))
         }
-        return V2Session.responder(myPair, spk.pair, opkPair, x) to opkId
+        // __V2_PQ_HYBRID_2026_11_30__ A hybrid first message names the X-Wing pre-key it was sealed
+        // to. Not ours (rotated with the SPK, or another install's) is the same transient as an
+        // unknown OPK: the heal path makes the peer refetch our bundle. Never retried classically.
+        val pq = if (x.isHybrid) {
+            prekeys.pqPreKey(x.pqPreKeyId)
+                ?: throw V2X3DHException("unknown PQ pre-key ${x.pqPreKeyId?.take(8)}…")
+        } else null
+        return try {
+            V2Session.responder(myPair, spk.pair, opkPair, x, pq) to opkId
+        } catch (e: com.oshi.messenger.network.encryption.PostQuantumKEM.DecapsulationFailed) {
+            throw V2X3DHException("PQ decapsulation failed")
+        }
     }
 
     private fun responderRecord(peer: String, state: OSHIRatchetV2.State, peerIdentity: ByteArray) =

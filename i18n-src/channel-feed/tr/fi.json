@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Keskustelut",
+  "desktop.feed.switch_feed": "Syöte",
+  "desktop.feed.privacy": "Koottu tällä tietokoneella viesteistä, jotka sinulla jo on: mitään ei lähetetä, mitään ei järjestetä, ja se toimii offline-tilassa.",
+  "desktop.feed.empty_title": "Syötteesi on tyhjä",
+  "desktop.feed.empty_no_posts_title": "Ei vielä julkaisuja",
+  "desktop.feed.empty_body": "Syöte kokoaa kanaviesi julkaisut yhdeksi virraksi, uusimmat ensin.",
+  "desktop.feed.open_channel": "Avaa kanava",
+  "desktop.feed.post_options": "Asetukset: %@",
+  "desktop.feed.mute": "Mykistä syötteessä",
+  "desktop.feed.report": "Ilmoita kanavasta",
+  "desktop.feed.unread": "Lukematon",
+  "desktop.feed.post_a11y": "Julkaisu: %1$@, %2$@",
+  "desktop.feed.hidden_count": "Piilotettu syötteestä: %d",
+  "desktop.feed.manage": "Hallitse",
+  "desktop.feed.hidden_title": "Piilotettu syötteestä",
+  "desktop.feed.show": "Näytä syötteessä",
+  "desktop.feed.end": "Siinä kaikki, mitä tällä tietokoneella on."
+}

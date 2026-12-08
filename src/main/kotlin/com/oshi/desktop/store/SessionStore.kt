@@ -125,6 +125,10 @@ class SessionStore(private val vault: KeyVault) {
                 put("ephemeralKey", b64(it.ephemeralKey))
                 put("signedPreKeyId", it.signedPreKeyId)
                 it.oneTimePreKeyId?.let { id -> put("oneTimePreKeyId", id) }
+                // __V2_PQ_HYBRID_2026_11_30__ A hybrid header resent after a restart WITHOUT its
+                // ciphertext would make the peer derive a classical root: message #1 undecryptable.
+                it.pqPreKeyId?.let { id -> put("pqPreKeyId", id) }
+                it.pqCiphertext?.let { ct -> put("pqCiphertext", b64(ct)) }
             })
         }
     }
@@ -147,6 +151,8 @@ class SessionStore(private val vault: KeyVault) {
                 ephemeralKey = unb64(it.getString("ephemeralKey")),
                 signedPreKeyId = it.optString("signedPreKeyId"),
                 oneTimePreKeyId = if (it.has("oneTimePreKeyId")) it.optString("oneTimePreKeyId") else null,
+                pqPreKeyId = V2Session.optPqPreKeyId(it),
+                pqCiphertext = V2Session.optPqCiphertext(it),
             )
         }
         return Record(

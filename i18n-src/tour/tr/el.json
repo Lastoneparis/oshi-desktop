@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Τι θέλετε να μάθετε;",
+  "desktop.tour.pick_sub": "Διάλεξε ένα: σου δείχνουμε πού να κάνεις κλικ, στο πραγματικό παράθυρο.",
+  "desktop.tour.show_me": "Δείξε μου",
+  "desktop.tour.learned": "Το έμαθα",
+  "desktop.tour.later": "Αργότερα",
+  "desktop.tour.click": "Κάνε κλικ στο %@.",
+  "desktop.tour.open_chat": "Ανοίξτε μια συνομιλία.",
+  "desktop.tour.price_type": "Πληκτρολόγησε @ και ένα σύμβολο με κεφαλαία: @AAPL για την Apple, @BTC για το bitcoin.",
+  "desktop.tour.insert": "Γράψε %@ για μένα",
+  "desktop.tour.nudge": "Κάνε κλικ στο επισημασμένο σημείο",
+  "desktop.tour.exit": "Έξοδος από την ξενάγηση",
+  "desktop.tour.lost": "Δεν το βρίσκετε; Ξεκινάμε από την αρχή.",
+  "desktop.tour.show_again": "Δείξε ξανά",
+  "desktop.tour.needs_chat": "Χρειάζεται μια συνομιλία. Προσθέστε πρώτα κάποιον και επιστρέψτε.",
+  "desktop.tour.done_title": "Μπράβο!",
+  "desktop.tour.done_add": "Μόλις αποδεχτούν, εμφανίζονται στις συνομιλίες σας.",
+  "desktop.tour.done_generic": "Τώρα το κάνετε μόνοι σας.",
+  "desktop.tour.next_lesson": "Επόμενο μάθημα",
+  "desktop.tour.keys_next": "Enter: επόμενο · Esc: έξοδος",
+  "desktop.tour.keys_exit": "Esc: έξοδος από την περιήγηση"
+}

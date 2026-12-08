@@ -1,0 +1,139 @@
+{
+  "_doc": "OSHI public Feed v2 shared vectors (server ServerVPS/v2/feed_v2_util.js, pinned by channel_posts_v2.test.js). Spec: FEED_V2_SPEC.md A.3/A.6, PUBLIC_FEED_V2_SPEC.md.",
+  "hashtags": [
+    {
+      "text": "Weekly #BTC and #btc, #Crypto_News!",
+      "tags": [
+        "btc",
+        "crypto_news"
+      ]
+    },
+    {
+      "text": "#a #ab #2026 #x2 https://x.com/#frag mail#tag",
+      "tags": [
+        "ab",
+        "x2"
+      ]
+    },
+    {
+      "text": "#Ｃａｆé #ÉTÉ",
+      "tags": [
+        "café",
+        "été"
+      ]
+    },
+    {
+      "text": "(#privacy)",
+      "tags": [
+        "privacy"
+      ]
+    },
+    {
+      "text": "see https://e.com/a?x=1#anchor_tag ok #fine",
+      "tags": [
+        "fine"
+      ]
+    },
+    {
+      "text": "&#39; ##double #aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa #bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "tags": [
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ]
+    },
+    {
+      "text": "#tag0 #tag1 #tag2 #tag3 #tag4 #tag5 #tag6 #tag7 #tag8 #tag9 #tag10 #tag11",
+      "tags": [
+        "tag0",
+        "tag1",
+        "tag2",
+        "tag3",
+        "tag4",
+        "tag5",
+        "tag6",
+        "tag7",
+        "tag8",
+        "tag9"
+      ]
+    },
+    {
+      "text": "line1\n#Zürich_2027 #日本 #١٢٣ x/#nope #ok!",
+      "tags": [
+        "zürich_2027",
+        "日本",
+        "ok"
+      ]
+    }
+  ],
+  "topics": [
+    {
+      "input": "#Crypto",
+      "normalized": "crypto"
+    },
+    {
+      "input": "Ｃａｆé",
+      "normalized": "café"
+    },
+    {
+      "input": "2026",
+      "normalized": null
+    },
+    {
+      "input": "a",
+      "normalized": null
+    },
+    {
+      "input": "no space",
+      "normalized": null
+    },
+    {
+      "input": "crypto_news",
+      "normalized": "crypto_news"
+    }
+  ],
+  "authorId": {
+    "prefix": "OSHI-FEED-AUTHOR|",
+    "userKey": "yZcNt4M3EIV0xx1kg9wVDviHNLdfCr/BiINE+xA6BgY=",
+    "authorId": "g7iT9uFHBKKK1H8u",
+    "rule": "first 16 chars of base64url(no padding) of SHA-256(UTF-8 of prefix + userKey standard base64 with padding)"
+  },
+  "geohash": {
+    "neighbourhood_u0m": [
+      "u0h",
+      "u0j",
+      "u0k",
+      "u0m",
+      "u0n",
+      "u0q",
+      "u0s",
+      "u0t",
+      "u0w"
+    ],
+    "encode_46.52_6.63_p4": "u0k8"
+  },
+  "trendingScore": [
+    {
+      "views": 0,
+      "commentCount": 0,
+      "ageHours": 0,
+      "score": 0
+    },
+    {
+      "views": 100,
+      "commentCount": 0,
+      "ageHours": 1,
+      "score": 1.2349163504669454
+    },
+    {
+      "views": 9,
+      "commentCount": 1,
+      "ageHours": 0,
+      "score": 1.9073878775969835
+    },
+    {
+      "views": 500,
+      "commentCount": 10,
+      "ageHours": 24,
+      "score": 0.26882534649598977
+    }
+  ]
+}

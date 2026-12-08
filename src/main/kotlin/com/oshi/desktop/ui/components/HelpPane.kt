@@ -51,6 +51,10 @@ object HelpNavigation { var open: Set<Int> = emptySet() }
 
 @Composable
 fun HelpPage(onOpenUrl: (String) -> Unit, initiallyOpen: Set<Int> = emptySet()) {
+    // __FIRST_RUN_GUIDE_2026_12_02__ the step-by-step guide shown on first run, reopened here.
+    SettingsCard {
+        SettingsLinkRow(SettingsIcon.HELP, t("desktop.guide.title"), t("desktop.guide.settings_sub")) { FirstRunGuide.show() }
+    }
     SettingsCard(title = t("settings.help.faq")) {
         DESKTOP_FAQ.forEachIndexed { i, entry ->
             if (i > 0) SettingsDivider()

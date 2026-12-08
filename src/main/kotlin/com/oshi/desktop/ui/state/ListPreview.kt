@@ -51,6 +51,11 @@ data class ListPreview(val kind: Kind, val text: String) {
                     AliveCheckInPayload.Kind.CONFIRMED -> t("alive.summary.confirmed")
                 },
             )
+            // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ "🛡 Advanced chat privacy turned on/off" (both phones).
+            com.oshi.desktop.msg.AdvancedPrivacyPayload.isPayload(m.content) -> ListPreview(
+                Kind.TEXT,
+                "\uD83D\uDEE1 " + if (com.oshi.desktop.msg.AdvancedPrivacyPayload.decode(m.content)?.on != false) t("desktop.adv_privacy.summary.on") else t("desktop.adv_privacy.summary.off"),
+            )
             com.oshi.desktop.msg.PollPayload.isPoll(m.content) ->
                 ListPreview(Kind.POLL, com.oshi.desktop.msg.PollPayload.decodePoll(m.content)?.question.orEmpty())
             else -> ListPreview(Kind.TEXT, textOf(m))

@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Xats",
+  "desktop.feed.switch_feed": "Feed",
+  "desktop.feed.privacy": "Es crea en aquest ordinador a partir dels missatges que ja tens: no s'envia res, no es classifica res i funciona sense connexió.",
+  "desktop.feed.empty_title": "El teu feed és buit",
+  "desktop.feed.empty_no_posts_title": "Encara no hi ha publicacions",
+  "desktop.feed.empty_body": "El feed reuneix les publicacions dels teus canals en un sol flux, de la més recent a la més antiga.",
+  "desktop.feed.open_channel": "Obre el canal",
+  "desktop.feed.post_options": "Opcions de %@",
+  "desktop.feed.mute": "Silencia al feed",
+  "desktop.feed.report": "Denuncia el canal",
+  "desktop.feed.unread": "No llegit",
+  "desktop.feed.post_a11y": "Publicació de %1$@, %2$@",
+  "desktop.feed.hidden_count": "Amagats del feed: %d",
+  "desktop.feed.manage": "Gestiona",
+  "desktop.feed.hidden_title": "Amagats del feed",
+  "desktop.feed.show": "Mostra al feed",
+  "desktop.feed.end": "Això és tot el que hi ha en aquest ordinador."
+}

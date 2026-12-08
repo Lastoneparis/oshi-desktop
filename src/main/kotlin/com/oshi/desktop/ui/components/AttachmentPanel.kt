@@ -196,7 +196,10 @@ fun AttachmentPanel(
         ) {
             for (tile in tiles) {
                 val disabled = tile == AttachmentPanelSpec.Tile.VIDEO_NOTE && videoUnavailable != null
-                AttachTile(tile, AttachmentPanelSpec.label(tile), enabled = !disabled) { onTile(tile) }
+                // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ the Share lesson's "Contact" tile.
+                Box(Modifier.tourTarget(com.oshi.desktop.ui.state.TourTarget.ATTACH_CONTACT.takeIf { tile == AttachmentPanelSpec.Tile.CONTACT })) {
+                    AttachTile(tile, AttachmentPanelSpec.label(tile), enabled = !disabled) { onTile(tile) }
+                }
             }
         }
     }

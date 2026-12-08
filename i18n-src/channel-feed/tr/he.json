@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "צ׳אטים",
+  "desktop.feed.switch_feed": "פיד",
+  "desktop.feed.privacy": "נבנה במחשב הזה מהודעות שכבר יש לכם: שום דבר לא נשלח, שום דבר לא מדורג, והוא עובד גם במצב לא מקוון.",
+  "desktop.feed.empty_title": "הפיד שלך ריק",
+  "desktop.feed.empty_no_posts_title": "אין עדיין פוסטים",
+  "desktop.feed.empty_body": "הפיד מאחד את הפוסטים של הערוצים שלך לזרם אחד, החדשים קודם.",
+  "desktop.feed.open_channel": "פתיחת הערוץ",
+  "desktop.feed.post_options": "אפשרויות עבור %@",
+  "desktop.feed.mute": "השתקה בפיד",
+  "desktop.feed.report": "דיווח על הערוץ",
+  "desktop.feed.unread": "לא נקרא",
+  "desktop.feed.post_a11y": "פוסט מ־%1$@, %2$@",
+  "desktop.feed.hidden_count": "מוסתרים מהפיד: %d",
+  "desktop.feed.manage": "ניהול",
+  "desktop.feed.hidden_title": "מוסתרים מהפיד",
+  "desktop.feed.show": "הצגה בפיד",
+  "desktop.feed.end": "זה כל מה שיש במחשב הזה."
+}

@@ -59,7 +59,7 @@ J="$SRC/OSHI-Android/app/src/main/java/com/oshi/messenger"
 A="$PUB/shared/OSHI-Android/app/src"
 M="$A/main/java/com/oshi/messenger"
 mkdir -p "$M/network/v2/devsync" "$M/network/encryption" "$M/service/diag" "$M/util" "$A/test/resources" "$A/main/assets"
-cp "$J"/network/v2/{OSHICryptoV2,OSHICryptoV2Streaming,OSHIRatchetV2,V2Session,V2FileKeyMessage,V2RetryBudget,RatchetHealSignal,V2Padding}.kt "$M/network/v2/"
+cp "$J"/network/v2/{OSHICryptoV2,OSHICryptoV2Streaming,OSHIRatchetV2,V2Session,V2FileKeyMessage,V2RetryBudget,RatchetHealSignal,V2Padding,V2PostQuantum}.kt "$M/network/v2/"
 cp "$J"/network/v2/devsync/*.kt "$M/network/v2/devsync/"
 # __OHTTP_DESKTOP_2026_11_10__ the OHTTP client is SHARED source (network/ohttp srcDir in
 # build.gradle.kts), plus Android's BHTTP test which the desktop runs unchanged.

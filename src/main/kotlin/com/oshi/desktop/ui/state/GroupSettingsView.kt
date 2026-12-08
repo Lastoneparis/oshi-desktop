@@ -30,11 +30,28 @@ data class GroupSettingsView(
     /** The registry call of the Group type editor: in flight, and its last answer. */
     val linkBusy: Boolean = false,
     val linkResult: LinkResult? = null,
+    /** __CHANNEL_WEB_2026_11_26__ the "Public web preview" switch: in flight, last refusal, outbox size. */
+    val web: ChannelWebView = ChannelWebView(),
 ) {
     /** "Message an admin": on, and there is an admin who is not us. */
     val messageAdminTargets: List<GroupMemberRow> get() =
         if (settings.adminDMs) admins.filter { !it.self } else emptyList()
 }
+
+/** __CHANNEL_WEB_2026_11_26__ [error] is already a sentence (`desktop.cw.err_*`). */
+data class ChannelWebView(val busy: Boolean = false, val error: String? = null, val pending: Int = 0)
+
+/**
+ * __CHANNEL_WEB_2026_11_26__ The "Web link" dialog of one channel post: looking its number up,
+ * then the link and the embed code — or "not on the web".
+ */
+data class WebLinkState(
+    val conversationId: String,
+    val messageId: String,
+    val handle: String,
+    val loading: Boolean = true,
+    val n: Int? = null,
+)
 
 data class BannedRow(val address: String, val label: String)
 
@@ -79,6 +96,7 @@ fun eventSentence(e: GroupEvents.Event, actor: String, nameOf: (String) -> Strin
     GroupEvents.Kind.JOINED_VIA_LINK -> t("gs_ev_joined_link", actor)
     GroupEvents.Kind.DISSOLVED -> t("gs_ev_dissolved", actor)
     GroupEvents.Kind.COMMENTS_CHANGED -> t("gs_ev_settings", actor, t("gs_comments"))
+    GroupEvents.Kind.WEB_PREVIEW_CHANGED -> t("gs_ev_settings", actor, t("desktop.cw.title"))
 }
 
 fun permissionLabel(type: GroupType): String = when (type) {

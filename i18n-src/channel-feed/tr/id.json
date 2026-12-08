@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Obrolan",
+  "desktop.feed.switch_feed": "Feed",
+  "desktop.feed.privacy": "Dibuat di komputer ini dari pesan yang sudah Anda miliki: tidak ada yang dikirim, tidak ada yang diperingkat, dan berfungsi offline.",
+  "desktop.feed.empty_title": "Feed Anda kosong",
+  "desktop.feed.empty_no_posts_title": "Belum ada postingan",
+  "desktop.feed.empty_body": "Feed mengumpulkan postingan dari kanal Anda dalam satu aliran, yang terbaru di atas.",
+  "desktop.feed.open_channel": "Buka kanal",
+  "desktop.feed.post_options": "Opsi untuk %@",
+  "desktop.feed.mute": "Bisukan di Feed",
+  "desktop.feed.report": "Laporkan kanal",
+  "desktop.feed.unread": "Belum dibaca",
+  "desktop.feed.post_a11y": "Postingan dari %1$@, %2$@",
+  "desktop.feed.hidden_count": "Disembunyikan dari Feed: %d",
+  "desktop.feed.manage": "Kelola",
+  "desktop.feed.hidden_title": "Disembunyikan dari Feed",
+  "desktop.feed.show": "Tampilkan di Feed",
+  "desktop.feed.end": "Itu saja yang ada di komputer ini."
+}

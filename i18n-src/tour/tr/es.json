@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "¿Qué quieres aprender?",
+  "desktop.tour.pick_sub": "Elige una: te mostramos dónde hacer clic, en la ventana real.",
+  "desktop.tour.show_me": "Muéstrame",
+  "desktop.tour.learned": "Aprendido",
+  "desktop.tour.later": "Más tarde",
+  "desktop.tour.click": "Haz clic en %@.",
+  "desktop.tour.open_chat": "Abre un chat.",
+  "desktop.tour.price_type": "Escribe @ y un símbolo en mayúsculas: @AAPL para Apple, @BTC para bitcoin.",
+  "desktop.tour.insert": "Escribir %@ por mí",
+  "desktop.tour.nudge": "Haz clic en la zona resaltada",
+  "desktop.tour.exit": "Salir del tour",
+  "desktop.tour.lost": "¿No lo encuentras? Podemos empezar de nuevo.",
+  "desktop.tour.show_again": "Muéstramelo otra vez",
+  "desktop.tour.needs_chat": "Hace falta un chat. Añade a alguien primero y vuelve.",
+  "desktop.tour.done_title": "¡Bien hecho!",
+  "desktop.tour.done_add": "Cuando acepten, aparecerán en tus chats.",
+  "desktop.tour.done_generic": "Ya puedes hacerlo solo.",
+  "desktop.tour.next_lesson": "Siguiente lección",
+  "desktop.tour.keys_next": "Intro: siguiente · Esc: salir",
+  "desktop.tour.keys_exit": "Esc: salir del recorrido"
+}

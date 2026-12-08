@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Modele",
+  "desktop.ai.models.add": "Adaugă un model…",
+  "desktop.ai.models.in_folder": "În dosarul de modele OSHI",
+  "desktop.ai.models.remove_delete": "%@ este în dosarul de modele OSHI: eliminarea lui șterge fișierul de pe acest computer.",
+  "desktop.ai.models.remove_unlink": "OSHI va uita %@. Fișierul rămâne unde este.",
+  "desktop.ai.models.deleted": "%@ a fost șters.",
+  "desktop.ai.models.unlinked": "%@ a fost eliminat din OSHI. Fișierul nu a fost atins.",
+  "desktop.ai.chat.rename": "Redenumește",
+  "desktop.ai.chat.delete": "Șterge conversația",
+  "desktop.ai.chat.delete_confirm": "Ștergi „%@”? Conversațiile sunt păstrate doar pe acest computer."
+}

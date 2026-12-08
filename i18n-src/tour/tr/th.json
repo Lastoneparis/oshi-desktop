@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "คุณอยากเรียนรู้อะไร",
+  "desktop.tour.pick_sub": "เลือกหนึ่งบทเรียน: เราจะชี้ให้ดูว่าต้องคลิกตรงไหน ในหน้าต่างจริง",
+  "desktop.tour.show_me": "แสดงให้ดู",
+  "desktop.tour.learned": "เรียนแล้ว",
+  "desktop.tour.later": "ไว้ทีหลัง",
+  "desktop.tour.click": "คลิก %@",
+  "desktop.tour.open_chat": "เปิดแชท",
+  "desktop.tour.price_type": "พิมพ์ @ ตามด้วยสัญลักษณ์ตัวพิมพ์ใหญ่: @AAPL สำหรับ Apple, @BTC สำหรับบิตคอยน์",
+  "desktop.tour.insert": "พิมพ์ %@ ให้ฉัน",
+  "desktop.tour.nudge": "คลิกบริเวณที่ไฮไลต์",
+  "desktop.tour.exit": "ออกจากทัวร์",
+  "desktop.tour.lost": "หาไม่เจอใช่ไหม เริ่มใหม่ได้",
+  "desktop.tour.show_again": "แสดงอีกครั้ง",
+  "desktop.tour.needs_chat": "ต้องมีแชทก่อน เพิ่มใครสักคนก่อนแล้วค่อยกลับมา",
+  "desktop.tour.done_title": "เยี่ยมมาก!",
+  "desktop.tour.done_add": "เมื่อพวกเขายอมรับ จะปรากฏในแชทของคุณ",
+  "desktop.tour.done_generic": "ตอนนี้คุณทำเองได้แล้ว",
+  "desktop.tour.next_lesson": "บทเรียนถัดไป",
+  "desktop.tour.keys_next": "Enter: ถัดไป · Esc: ออก",
+  "desktop.tour.keys_exit": "Esc: ออกจากการแนะนำ"
+}

@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Chats",
+  "desktop.feed.switch_feed": "Feed",
+  "desktop.feed.privacy": "Auf diesem Computer aus Nachrichten erstellt, die du schon hast: Nichts wird gesendet, nichts wird gewichtet, es funktioniert offline.",
+  "desktop.feed.empty_title": "Dein Feed ist leer",
+  "desktop.feed.empty_no_posts_title": "Noch keine Beiträge",
+  "desktop.feed.empty_body": "Der Feed sammelt die Beiträge deiner Kanäle in einem Strom, die neuesten zuerst.",
+  "desktop.feed.open_channel": "Kanal öffnen",
+  "desktop.feed.post_options": "Optionen für %@",
+  "desktop.feed.mute": "Im Feed stummschalten",
+  "desktop.feed.report": "Kanal melden",
+  "desktop.feed.unread": "Ungelesen",
+  "desktop.feed.post_a11y": "Beitrag von %1$@, %2$@",
+  "desktop.feed.hidden_count": "Im Feed ausgeblendet: %d",
+  "desktop.feed.manage": "Verwalten",
+  "desktop.feed.hidden_title": "Im Feed ausgeblendet",
+  "desktop.feed.show": "Im Feed zeigen",
+  "desktop.feed.end": "Das ist alles auf diesem Computer."
+}

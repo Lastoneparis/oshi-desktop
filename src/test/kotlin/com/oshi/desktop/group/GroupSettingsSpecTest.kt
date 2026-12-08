@@ -65,8 +65,11 @@ class GroupSettingsSpecTest {
         val theirs = JSONObject(raw).getJSONObject("settings")
         // __GROUP_COMMENTS_2026_11_21__ plus `comments` (§2.12.1), which this vector predates:
         // always emitted, so an admin's save on this build never resets it on a receiver.
-        assertEquals(theirs.keySet() + "comments", ours.keySet())
+        // __CHANNEL_WEB_2026_11_26__ same for `webPreview` / `webIndexing` (§2.13).
+        assertEquals(theirs.keySet() + "comments" + "webPreview" + "webIndexing", ours.keySet())
         assertEquals(false, ours.get("comments"))
+        assertEquals(false, ours.get("webPreview"))
+        assertEquals(false, ours.get("webIndexing"))
         for (k in theirs.keySet()) assertEquals(k, theirs.get(k).toString(), ours.get(k).toString())
     }
 

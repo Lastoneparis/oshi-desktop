@@ -1,6 +1,7 @@
 package com.oshi.desktop.store
 
 import com.oshi.messenger.network.v2.OSHICryptoV2
+import com.oshi.messenger.network.v2.V2PostQuantum
 import org.json.JSONObject
 import java.util.Base64
 import java.util.UUID
@@ -64,8 +65,39 @@ class PrekeyStore(
         val id = UUID.randomUUID().toString()
         val o = read()
         o.put(SPK, JSONObject().put("id", id).put("priv", b64(pair.priv)).put("pub", b64(pair.pub)))
+        // __V2_PQ_HYBRID_2026_11_30__ The PQ pre-key belongs to the SPK generation and goes with it
+        // (rule 3): a hybrid first message to the old generation cannot be answered anyway once
+        // the SPK private is gone, so keeping the seed would only widen the exposure.
+        o.remove(PQ)
         write(o)
         return SignedPreKey(id, pair)
+    }
+
+    /**
+     * __V2_PQ_HYBRID_2026_11_30__ Our X-Wing pre-key for the CURRENT signed pre-key generation,
+     * minted on first use. Published in the bundle next to the SPK; its 32-byte seed is the private
+     * half and never leaves this vault entry.
+     */
+    @Synchronized
+    fun currentPqPreKey(): V2PostQuantum.OwnPqPreKey {
+        val spkId = currentSignedPreKey().keyId
+        val o = read()
+        o.optJSONObject(PQ)?.let { pq ->
+            if (pq.optString("spk") == spkId) return V2PostQuantum.OwnPqPreKey(pq.getString("id"), unb64(pq.getString("seed")))
+        }
+        val own = V2PostQuantum.newOwnPreKey(UUID.randomUUID().toString())
+        o.put(PQ, JSONObject().put("id", own.keyId).put("seed", b64(own.seed)).put("spk", spkId))
+        write(o)
+        return own
+    }
+
+    /** The PQ pre-key a hybrid first message names, or null when it is not (or no longer) ours. */
+    @Synchronized
+    fun pqPreKey(keyId: String?): V2PostQuantum.OwnPqPreKey? {
+        if (keyId.isNullOrEmpty()) return null
+        val pq = read().optJSONObject(PQ) ?: return null
+        if (pq.optString("id") != keyId) return null
+        return V2PostQuantum.OwnPqPreKey(keyId, unb64(pq.getString("seed")))
     }
 
     /** The private for a signed-prekey id, or null once it has been rotated away. */
@@ -125,7 +157,25 @@ class PrekeyStore(
     fun hasPublished(): Boolean = read().optBoolean(PUBLISHED, false)
 
     @Synchronized
-    fun markPublished() { write(read().put(PUBLISHED, true)) }
+    fun markPublished() {
+        val o = read().put(PUBLISHED, true)
+        // __V2_PQ_HYBRID_2026_11_30__ every bundle body carries the current PQ pre-key when enabled,
+        // so a successful publish IS its announcement.
+        if (V2PostQuantum.ENABLED) o.optJSONObject(PQ)?.optString("id")?.let { o.put(PQ_ANNOUNCED, it) }
+        write(o)
+    }
+
+    /**
+     * __V2_PQ_HYBRID_2026_11_30__ Whether the server already holds the CURRENT PQ pre-key. False on
+     * the first launch of this build for an install whose bundle was published before it — the
+     * device-bundle maintenance uses it to republish once (zero new one-time pre-keys).
+     */
+    @Synchronized
+    fun pqAnnounced(): Boolean {
+        val o = read()
+        val id = o.optJSONObject(PQ)?.optString("id") ?: return false
+        return o.optString(PQ_ANNOUNCED) == id
+    }
 
     @Synchronized
     fun clear() = vault.delete(vaultAccount)
@@ -143,6 +193,8 @@ class PrekeyStore(
         const val DEVICE_VAULT_ACCOUNT = "v2.device-prekeys"
         const val SPK = "spk"
         const val OPK = "opk"
+        const val PQ = "pqpk"
+        const val PQ_ANNOUNCED = "pqpkAnnounced"
         const val PUBLISHED = "published"
         const val OPK_CAP = 200
     }

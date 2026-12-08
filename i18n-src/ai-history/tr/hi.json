@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "मॉडल",
+  "desktop.ai.models.add": "मॉडल जोड़ें…",
+  "desktop.ai.models.in_folder": "OSHI के मॉडल फ़ोल्डर में",
+  "desktop.ai.models.remove_delete": "%@ OSHI के मॉडल फ़ोल्डर में है: इसे हटाने से फ़ाइल इस कंप्यूटर से मिट जाएगी।",
+  "desktop.ai.models.remove_unlink": "OSHI %@ को भूल जाएगा। फ़ाइल जहाँ है वहीं रहेगी।",
+  "desktop.ai.models.deleted": "%@ मिटा दिया गया।",
+  "desktop.ai.models.unlinked": "%@ को OSHI से हटा दिया गया। फ़ाइल को छुआ नहीं गया।",
+  "desktop.ai.chat.rename": "नाम बदलें",
+  "desktop.ai.chat.delete": "चैट मिटाएँ",
+  "desktop.ai.chat.delete_confirm": "“%@” मिटाएँ? चैट केवल इसी कंप्यूटर पर रखी जाती हैं।"
+}

@@ -1,0 +1,22 @@
+{
+  "desktop.tour.pick_title": "Mitä haluat oppia?",
+  "desktop.tour.pick_sub": "Valitse yksi: näytämme oikeassa ikkunassa, mihin klikata.",
+  "desktop.tour.show_me": "Näytä",
+  "desktop.tour.learned": "Opittu",
+  "desktop.tour.later": "Myöhemmin",
+  "desktop.tour.click": "Klikkaa %@.",
+  "desktop.tour.open_chat": "Avaa keskustelu.",
+  "desktop.tour.price_type": "Kirjoita @ ja tunnus isoilla kirjaimilla: @AAPL on Apple, @BTC on bitcoin.",
+  "desktop.tour.insert": "Kirjoita %@ puolestani",
+  "desktop.tour.nudge": "Klikkaa korostettua kohtaa",
+  "desktop.tour.exit": "Lopeta opastus",
+  "desktop.tour.lost": "Etkö löydä sitä? Voimme aloittaa alusta.",
+  "desktop.tour.show_again": "Näytä uudelleen",
+  "desktop.tour.needs_chat": "Tähän tarvitaan keskustelu. Lisää ensin joku ja palaa sitten.",
+  "desktop.tour.done_title": "Hienoa!",
+  "desktop.tour.done_add": "Kun he hyväksyvät, he näkyvät keskusteluissasi.",
+  "desktop.tour.done_generic": "Nyt osaat tehdä sen itse.",
+  "desktop.tour.next_lesson": "Seuraava oppitunti",
+  "desktop.tour.keys_next": "Enter: seuraava · Esc: lopeta",
+  "desktop.tour.keys_exit": "Esc: lopeta esittely"
+}

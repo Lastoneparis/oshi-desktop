@@ -39,6 +39,12 @@ object ExternalLinkGate {
          * sends nothing to anyone (adding the bot is its own confirmed step), so no prompt.
          */
         data class Bot(override val link: String) : Pending
+        /**
+         * __CHANNEL_WEB_2026_11_26__ `oshi://channel?h=&n=` (the web page's "Open in OSHI") or
+         * `https://oshi-messenger.com/c/<handle>[/<n>]`: opens a channel we are in, else the public
+         * join dialog (its own confirmation). Sends nothing to anyone, so no prompt.
+         */
+        data class Channel(override val link: String) : Pending
     }
 
     /** The link awaiting a decision, or null. */
@@ -59,6 +65,7 @@ object ExternalLinkGate {
 
     fun classify(link: String): Pending? {
         if (com.oshi.desktop.bot.BotLink.parse(link) != null) return Pending.Bot(link)
+        if (com.oshi.desktop.group.ChannelWeb.parseLink(link) != null) return Pending.Channel(link)
         if (com.oshi.desktop.group.GroupPublicLink.parse(link) != null) return Pending.PublicJoin(link)
         GroupInvite.parse(link)?.let { inv ->
             val inviter = inv.inviter ?: return Pending.Join(link, displayGroupName(inv.name), "?")

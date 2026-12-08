@@ -1,0 +1,19 @@
+{
+  "desktop.feed.switch_chats": "Chaty",
+  "desktop.feed.switch_feed": "Kanál novinek",
+  "desktop.feed.privacy": "Vytvořeno na tomto počítači ze zpráv, které už máte: nic se neodesílá, nic se neřadí, funguje offline.",
+  "desktop.feed.empty_title": "Váš kanál novinek je prázdný",
+  "desktop.feed.empty_no_posts_title": "Zatím žádné příspěvky",
+  "desktop.feed.empty_body": "Kanál novinek spojuje příspěvky vašich kanálů do jednoho proudu, nejnovější nahoře.",
+  "desktop.feed.open_channel": "Otevřít kanál",
+  "desktop.feed.post_options": "Možnosti pro %@",
+  "desktop.feed.mute": "Ztlumit v novinkách",
+  "desktop.feed.report": "Nahlásit kanál",
+  "desktop.feed.unread": "Nepřečteno",
+  "desktop.feed.post_a11y": "Příspěvek z %1$@, %2$@",
+  "desktop.feed.hidden_count": "Skryto v novinkách: %d",
+  "desktop.feed.manage": "Spravovat",
+  "desktop.feed.hidden_title": "Skryto v novinkách",
+  "desktop.feed.show": "Zobrazit v novinkách",
+  "desktop.feed.end": "To je vše, co je na tomto počítači."
+}

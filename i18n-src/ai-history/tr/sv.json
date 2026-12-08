@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Modeller",
+  "desktop.ai.models.add": "Lägg till en modell…",
+  "desktop.ai.models.in_folder": "I OSHI:s modellmapp",
+  "desktop.ai.models.remove_delete": "%@ ligger i OSHI:s modellmapp: tar du bort den raderas filen från den här datorn.",
+  "desktop.ai.models.remove_unlink": "OSHI glömmer %@. Själva filen ligger kvar där den är.",
+  "desktop.ai.models.deleted": "%@ raderades.",
+  "desktop.ai.models.unlinked": "%@ togs bort från OSHI. Filen rördes inte.",
+  "desktop.ai.chat.rename": "Byt namn",
+  "desktop.ai.chat.delete": "Radera chatt",
+  "desktop.ai.chat.delete_confirm": "Radera ”%@”? Chattar sparas bara på den här datorn."
+}

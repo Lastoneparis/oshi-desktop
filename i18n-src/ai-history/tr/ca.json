@@ -1,0 +1,12 @@
+{
+  "desktop.ai.models.title": "Models",
+  "desktop.ai.models.add": "Afegeix un model…",
+  "desktop.ai.models.in_folder": "A la carpeta de models d'OSHI",
+  "desktop.ai.models.remove_delete": "%@ és a la carpeta de models d'OSHI: treure'l esborra el fitxer d'aquest ordinador.",
+  "desktop.ai.models.remove_unlink": "OSHI oblidarà %@. El fitxer es queda on és.",
+  "desktop.ai.models.deleted": "S'ha esborrat %@.",
+  "desktop.ai.models.unlinked": "S'ha tret %@ d'OSHI. El fitxer no s'ha tocat.",
+  "desktop.ai.chat.rename": "Canvia el nom",
+  "desktop.ai.chat.delete": "Esborra el xat",
+  "desktop.ai.chat.delete_confirm": "Vols esborrar «%@»? Els xats només es desen en aquest ordinador."
+}
