@@ -225,6 +225,10 @@ fun ThreadPane(
      */
     nextChat: com.oshi.desktop.ui.state.ConversationRow? = null,
     onOpenNextChat: ((String) -> Unit)? = null,
+    /** __CONTACT_PANEL_2026_12_15__ rename the 1:1 contact (null/blank = back to the default name). */
+    onRenameContact: ((String?) -> Unit)? = null,
+    /** __CONTACT_PANEL_2026_12_15__ delete this device's copy of the 1:1 (confirmed). */
+    onDeleteConversation: (() -> Unit)? = null,
 ) {
     // __NEXT_UNREAD_CHAT_2026_12_02__ The switch to the next chat slides: the current thread
     // lifts and fades ([leave]), the next one rises in from below ([enter]). A sidebar click
@@ -272,7 +276,14 @@ fun ThreadPane(
     // __THREAD_CHROME_2027__ the header's menu, the info panel and their dialogs.
     val preview = LocalThreadChromePreview.current
     var infoOpen by remember(thread.conversationId) { mutableStateOf(preview.infoOpen) }
-    var headerMenu by remember(thread.conversationId) { mutableStateOf(preview.headerMenuOpen) }
+    // __CONTACT_PANEL_2026_12_15__ / __MULTI_SELECT_2026_12_15__
+    var renamingContact by remember(thread.conversationId) { mutableStateOf(false) }
+    var confirmDeleteConversation by remember(thread.conversationId) { mutableStateOf(false) }
+    var selection by remember(thread.conversationId) {
+        mutableStateOf(preview.selectedMessageIds?.let { com.oshi.desktop.ui.state.MessageSelection(it, it.lastOrNull()) } ?: com.oshi.desktop.ui.state.MessageSelection())
+    }
+    var confirmDeleteSelection by remember(thread.conversationId) { mutableStateOf(false) }
+    var forwardingSelection by remember(thread.conversationId) { mutableStateOf(false) }
     var renaming by remember(thread.conversationId) { mutableStateOf(false) }
     var describing by remember(thread.conversationId) { mutableStateOf(false) }
     var inviting by remember(thread.conversationId) { mutableStateOf(false) }
@@ -292,7 +303,8 @@ fun ThreadPane(
     val commentThread = thread.commentThread?.takeIf { commentActions != null && isGroup }
     LaunchedEffect(commentThread?.postId) { if (commentThread != null) infoOpen = false }
     val chrome = ThreadChromeActions(
-        onOpenInfo = { infoOpen = true; if (commentThread != null) commentActions?.onClose?.invoke() },
+        // __CONTACT_PANEL_2026_12_15__ the name and the "⋯" open the panel, and close it again.
+        onOpenInfo = { infoOpen = !infoOpen; if (commentThread != null) commentActions?.onClose?.invoke() },
         onOpenSearch = toggleSearch,
         // __DESKTOP_CALL_UI_2026_09_23__ 1:1 only — like iOS, which offers no call in a
         // group, and never in a bot or radio thread: neither has a peer that can answer.
@@ -347,8 +359,33 @@ fun ThreadPane(
                 g.onOpenFeed?.let { f -> { infoOpen = false; f() } }, g.feedMode,
             )
         },
+        onRenameContact = if (isDirect && onRenameContact != null) ({ renamingContact = true }) else null,
+        onDeleteConversation = if (isDirect && onDeleteConversation != null) ({ confirmDeleteConversation = true }) else null,
     )
     val dissolved = isGroup && thread.groupSettings?.dissolved == true
+
+    // __MULTI_SELECT_2026_12_15__ Selecting messages (1:1 and groups). The per-row rules are the
+    // single-message rules of [MessageLog]: delete for everyone = own message (or any, for a
+    // group admin), delete for me = always; copy and forward obey the privacy switches.
+    val selectionAllowed = isDirect || isGroup
+    LaunchedEffect(thread.messages) {
+        selection = selection.retain(thread.messages.map { it.id })
+    }
+    val blockForwardCopy = com.oshi.desktop.store.PrivacyPreferences.values.blockForwardCopy ||
+        !com.oshi.desktop.store.StrictMode.copyAllowed()
+    val selectedRows = thread.messages.filter { it.id in selection && com.oshi.desktop.ui.state.MessageSelection.selectable(it) }
+    val copySelection: (() -> Unit)? = if (blockForwardCopy || selectedRows.isEmpty()) null else ({
+        val text = com.oshi.desktop.ui.state.MessageSelection.copyText(thread.messages, selection.ids, CatalogSelectionLabels)
+        if (text.isNotEmpty()) onCopy(text)
+        selection = com.oshi.desktop.ui.state.MessageSelection()
+    })
+    val canForwardSelection = !blockForwardCopy && thread.forwardTargets.isNotEmpty() && selectedRows.isNotEmpty() &&
+        selectedRows.all { it.body.isNotBlank() && !it.viewOnce && !viewOnce.isViewOnce(it.id) }
+    val deleteChoice = com.oshi.desktop.ui.state.MessageSelection.deleteChoice(
+        thread.messages, selection.ids,
+        canDeleteForEveryone = { r -> (isDirect && r.fromMe) || (isGroup && (r.fromMe || thread.groupAdmin)) },
+        canDeleteForMe = { selectionAllowed },
+    )
 
     Box(
         modifier.fillMaxSize().onPreviewKeyEvent { e ->
@@ -358,6 +395,9 @@ fun ThreadPane(
                 e.key == Key.Escape && commentThread != null && commentActions != null -> {
                     if (commentThread.replyingTo != null) commentActions.onCancelReply() else commentActions.onClose(); true
                 }
+                // __MULTI_SELECT_2026_12_15__ Esc leaves selection first; Ctrl/Cmd+C copies it.
+                e.key == Key.Escape && selection.active -> { selection = com.oshi.desktop.ui.state.MessageSelection(); true }
+                e.key == Key.C && (e.isMetaPressed || e.isCtrlPressed) && selection.active && copySelection != null -> { copySelection(); true }
                 e.key == Key.Escape && infoOpen -> { infoOpen = false; true }
                 e.key == Key.Escape && searchOpen -> { searchOpen = false; searchQuery = ""; searchDay = null; true }
                 e.key == Key.F && (e.isMetaPressed || e.isCtrlPressed) && toggleSearch != null -> {
@@ -388,14 +428,17 @@ fun ThreadPane(
               Modifier.weight(1f).fillMaxHeight(),
               top = {
               Column(Modifier.fillMaxWidth().frostedBar(edgeAtBottom = true)) {
-                ThreadHeaderBar(
+                if (selection.active) SelectionBar(
+                    count = selection.count,
+                    onClose = { selection = com.oshi.desktop.ui.state.MessageSelection() },
+                    onCopy = copySelection,
+                    onForward = if (canForwardSelection) ({ forwardingSelection = true }) else null,
+                    onDelete = if (deleteChoice.possible) ({ confirmDeleteSelection = true }) else null,
+                ) else ThreadHeaderBar(
                     thread = thread,
                     actions = chrome,
                     infoOpen = infoOpen,
                     searchOpen = searchOpen,
-                    wallpaperActive = pickerOpen || wallpaper != WallpaperId.NONE,
-                    menuOpen = headerMenu,
-                    onMenuOpen = { headerMenu = it },
                     ground = Color.Transparent,
                 )
                 if (reportOpen && onReport != null) {
@@ -541,7 +584,9 @@ fun ThreadPane(
                         ) {
                             MessageLog(thread, wallpaper, viewOnce, revealed, onReveal, onReact, onEditMessage, onDeleteMessage, today, onReply, onPin, onDeleteForMe, onForward, onVote, onCopy, onReplyPrivately,
                                 onOpenComments = commentActions?.onOpen, insets = insets, onWebLink = onWebLink, onFeedPost = onFeedPost,
-                                nextChat = nextChat.takeIf { openNext != null && !searchOpen }, onNextChat = openNext)
+                                nextChat = nextChat.takeIf { openNext != null && !searchOpen && !selection.active }, onNextChat = openNext,
+                                selection = selection.takeIf { selectionAllowed },
+                                onSelection = if (selectionAllowed) ({ selection = it; if (it.active) infoOpen = false }) else null)
                         }
                     }
                     if (pickerOpen) {
@@ -610,6 +655,39 @@ fun ThreadPane(
             count = thread.messages.size,
             onExport = onExport,
             onDismiss = { confirmExport = false },
+        )
+        // __CONTACT_PANEL_2026_12_15__ the contact's rename and "Delete conversation", from the panel.
+        if (renamingContact && onRenameContact != null) TextEditDialog(
+            t("chat.set_alias"), thread.title, 100, singleLine = true,
+            onSave = { onRenameContact(it) }, onDismiss = { renamingContact = false },
+        )
+        if (confirmDeleteConversation && onDeleteConversation != null) ConfirmDestructiveDialog(
+            t("alert.delete_conversation"), thread.title + "\n\n" + t("alert.delete_conversation_message"), t("common.delete"),
+            onConfirm = { infoOpen = false; onDeleteConversation() }, onDismiss = { confirmDeleteConversation = false },
+        )
+        // __MULTI_SELECT_2026_12_15__ delete / forward the selection. Each message goes through the
+        // same single-message call the bubble uses, oldest first.
+        if (confirmDeleteSelection && deleteChoice.possible) {
+            val ids = deleteChoice.ids
+            val n = ids.size
+            val done = { selection = com.oshi.desktop.ui.state.MessageSelection() }
+            ConfirmDestructiveDialog(
+                title = if (n == 1) t("message.delete.confirm_title") else t("delete.multiple_messages", n),
+                text = if (n == 1) t("message.delete.confirm_message") else t("delete.confirm_delete_multiple", n),
+                confirmLabel = if (deleteChoice.forEveryone) t("group.delete.for_everyone") else t("group.delete.for_me"),
+                onConfirm = {
+                    if (deleteChoice.forEveryone) ids.forEach(onDeleteMessage) else ids.forEach(onDeleteForMe)
+                    done()
+                },
+                onDismiss = { confirmDeleteSelection = false },
+                secondaryLabel = if (deleteChoice.forEveryone && deleteChoice.forMe) t("group.delete.for_me") else null,
+                onSecondary = if (deleteChoice.forEveryone && deleteChoice.forMe) ({ ids.forEach(onDeleteForMe); done() }) else null,
+            )
+        }
+        if (forwardingSelection && canForwardSelection) ForwardSheet(
+            thread.forwardTargets,
+            onSend = { to -> selectedRows.forEach { r -> onForward(r.id, to) }; selection = com.oshi.desktop.ui.state.MessageSelection() },
+            onDismiss = { forwardingSelection = false },
         )
     }
 }
@@ -681,8 +759,13 @@ private fun MessageLog(
     /** __NEXT_UNREAD_CHAT_2026_12_02__ the pill under the newest message, and opening it. */
     nextChat: com.oshi.desktop.ui.state.ConversationRow? = null,
     onNextChat: (() -> Unit)? = null,
+    /** __MULTI_SELECT_2026_12_15__ the current selection (null = no selection in this thread). */
+    selection: com.oshi.desktop.ui.state.MessageSelection? = null,
+    onSelection: ((com.oshi.desktop.ui.state.MessageSelection) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
+    val selecting = selection?.active == true && onSelection != null
+    val order = remember(thread.messages) { thread.messages.filter { com.oshi.desktop.ui.state.MessageSelection.selectable(it) }.map { it.id } }
     val targets = thread.forwardTargets
 
     // __GROUP_OPEN_ANCHOR_2026_09_23__ Land on — and stay on — the newest message.
@@ -775,6 +858,15 @@ private fun MessageLog(
                 guardedMediaOpener(outerOpener, thread.advancedPrivacy, row.fromMe)
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalMediaOpener provides rowOpener) {
+            // __MULTI_SELECT_2026_12_15__ in selection mode a click selects (see SelectableMessageRow).
+            val rowSelectable = com.oshi.desktop.ui.state.MessageSelection.selectable(row)
+            OptionalSelectableRow(
+                selecting = selecting,
+                selected = selection?.contains(row.id) == true,
+                selectable = rowSelectable,
+                label = listOf(row.who, row.body, row.stamp).filter { it.isNotBlank() }.joinToString(", "),
+                onClick = { shift -> selection?.let { cur -> onSelection?.invoke(cur.click(row.id, shift, order)) } },
+            ) {
             MessageBubbleRow(
                 row = row,
                 grouped = grouped,
@@ -826,7 +918,9 @@ private fun MessageLog(
                 }),
                 // __BUBBLE_MEDIA_2026_11_21__ a channel (admins-only group) draws its posts as cards.
                 channelPost = channel,
+                onSelect = if (onSelection != null && rowSelectable && !selecting) ({ onSelection(com.oshi.desktop.ui.state.MessageSelection.start(row.id)) }) else null,
             )
+            }
             }
         }
     }
@@ -2521,3 +2615,16 @@ private fun VoiceRecordingStrip(sinceMs: Long, onCancel: () -> Unit, modifier: M
 // Animation labels (tooling ids, never shown): constants so they do not read as UI text.
 private const val REC_PULSE_LABEL = "voice-rec-pulse"
 private const val REC_DOT_LABEL = "voice-rec-dot"
+
+/** __MULTI_SELECT_2026_12_15__ [SelectableMessageRow] while selecting, the bare row otherwise. */
+@Composable
+private fun OptionalSelectableRow(
+    selecting: Boolean,
+    selected: Boolean,
+    selectable: Boolean,
+    label: String,
+    onClick: (shift: Boolean) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (selecting) SelectableMessageRow(selected, selectable, label, onClick, content) else content()
+}

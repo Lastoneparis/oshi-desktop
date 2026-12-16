@@ -106,15 +106,19 @@ class ThreadChromeScreens {
             shot("group", group)
             // __GROUP_HEADER_ISLAND_2026_11_24__ a long name in a narrow window, and someone typing.
             shot("group-long-narrow", group.copy(title = "Climbing club — Fontainebleau weekend trips & carpooling 🧗", typingNames = listOf("Inès")), w = 640)
-            shot("overflow-group", group, ThreadChromePreview(headerMenuOpen = true), h = 760)
-            shot("overflow-1to1", direct, ThreadChromePreview(headerMenuOpen = true))
+            // __CONTACT_PANEL_2026_12_15__ the "⋯" menu is gone: one panel holds everything.
             shot("info-group", group, ThreadChromePreview(infoOpen = true), w = 1180, h = 900)
-            shot("info-1to1", direct, ThreadChromePreview(infoOpen = true), w = 1180, h = 760)
+            shot("info-1to1", direct, ThreadChromePreview(infoOpen = true), w = 1180, h = 1100)
+            shot("info-1to1-unverified", direct.copy(verified = false), ThreadChromePreview(infoOpen = true), w = 1180, h = 1100)
+            // __MULTI_SELECT_2026_12_15__ selection mode, and "Select" in the right-click menu.
+            shot("select-1to1", direct, ThreadChromePreview(selectedMessageIds = setOf("2", "3")))
+            shot("select-group", group, ThreadChromePreview(selectedMessageIds = setOf("g1", "g2", "g3")))
             shot("hover-toolbar", direct, ThreadChromePreview(toolbarMessageId = "3"))
             shot("hover-toolbar-out", group, ThreadChromePreview(toolbarMessageId = "g3"))
             shot("react-bar", direct, ThreadChromePreview(toolbarMessageId = "3", reactBarMessageId = "3"))
             shot("more-menu", direct, ThreadChromePreview(toolbarMessageId = "2", moreMenuMessageId = "2"))
             shot("context-menu", group, ThreadChromePreview(contextMenuMessageId = "g2"), h = 700)
+            shot("context-menu-1to1", direct, ThreadChromePreview(contextMenuMessageId = "2"), h = 700)
             // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ the notices, the menu switch and the info block.
             val advDirect = direct.copy(
                 advancedPrivacy = true,
@@ -124,7 +128,6 @@ class ThreadChromeScreens {
                 ),
             )
             shot("adv-privacy-1to1", advDirect, h = 760)
-            shot("adv-privacy-overflow-1to1", advDirect, ThreadChromePreview(headerMenuOpen = true), h = 760)
             shot("adv-privacy-info-group", group.copy(advancedPrivacy = true, advancedPrivacyOlder = 2), ThreadChromePreview(infoOpen = true), w = 1180, h = 1100)
             // __COMPOSER_PILL_2026_11_23__ the pill empty (mic + camera) and with text (send).
             fun composerShot(name: String, thread: ThreadView, draft: String) =
@@ -154,6 +157,9 @@ class ThreadChromeScreens {
             onSetAdvancedPrivacy = {},
             onDisguise = {},
             onAttachFile = if (withCamera) ({ _, _, _ -> }) else null,
+            onSetMuted = {}, onSetChatPinned = {}, onSetContactBlocked = {},
+            onSetContactVerified = {}, onExport = {}, onAliveCheckIn = { _, _ -> },
+            onRenameContact = {}, onDeleteConversation = {},
         )
     }
 

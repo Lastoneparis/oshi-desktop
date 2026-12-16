@@ -229,8 +229,9 @@ class MessagesScreens {
         shot("02-window-1024-group", 1024, 760, 2f) { window(state(selected = g.conversationId), g) }
         shot("03-window-2560-direct-info", 2560, 1300, 1f) { window(state(), d, ThreadChromePreview(infoOpen = true)) }
         shot("04-list-row-menu", 1280, 820, 2f) { window(state(), d, rowMenuOpen = true) }
-        shot("05-direct-overflow-menu", 980, 760, 2f) { thread(d, ThreadChromePreview(headerMenuOpen = true)) }
-        shot("06-group-overflow-menu", 980, 820, 2f) { thread(g, ThreadChromePreview(headerMenuOpen = true)) }
+        // __CONTACT_PANEL_2026_12_15__ the "⋯" opens the info panel now (no menu of its own).
+        shot("05-direct-info", 1180, 1100, 2f) { thread(d, ThreadChromePreview(infoOpen = true)) }
+        shot("06-direct-selection", 980, 760, 2f) { thread(d, ThreadChromePreview(selectedMessageIds = d.messages.take(2).map { it.id }.toSet())) }
         shot("07-group-info", 1180, 900, 2f) { thread(g, ThreadChromePreview(infoOpen = true)) }
         shot("08-safety-number", 980, 760, 2f) { thread(d, ThreadChromePreview(verifyOpen = true)) }
         shot("09-export-chat", 980, 620, 2f) { thread(d, ThreadChromePreview(exportOpen = true)) }

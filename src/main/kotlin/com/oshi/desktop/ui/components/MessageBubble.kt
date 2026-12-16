@@ -147,6 +147,8 @@ fun MessageBubbleRow(
      * comments bar) inside it under a hairline.
      */
     channelPost: Boolean = false,
+    /** __MULTI_SELECT_2026_12_15__ "Select" in this message's menus; null = not offered. */
+    onSelect: (() -> Unit)? = null,
 ) {
     val chromePreviewA = LocalThreadChromePreview.current
     var forwarding by remember(row.id) { mutableStateOf(chromePreviewA.forwardMessageId == row.id) }
@@ -205,6 +207,7 @@ fun MessageBubbleRow(
         onInfo = { infoOpen = true },
         onDelete = if (onDelete != null || onDeleteForMe != null) ({ confirmingDelete = true }) else null,
         onOpenPicker = { reactionPickerOpen = true },
+        onSelect = onSelect,
     )
     val showActions = !row.deleted && !editing && actions.any
     val toolbarVisible = showActions && (hovered || focused || reactBar || moreMenu || forwarding || preview.toolbarMessageId == row.id)

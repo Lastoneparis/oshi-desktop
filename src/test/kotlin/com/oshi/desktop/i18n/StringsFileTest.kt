@@ -382,7 +382,10 @@ class StringsFileTest {
         // 5855 → 6015 on 2026-12-08 (160 keys): __FEED_V2_DESKTOP_2026_12_08__ desktop.fv2.* (public Feed v2:
         // Discover, For you, comments panel, Nearby, Publish in Feed, Post to Feed), from
         // OSHI-Desktop/i18n-src/feed-v2, all 34 .lproj, re-extracted.
-        assertEquals("en Localizable key count", 6015, en.localizable.size)
+        // 6015 → 6020 on 2026-12-15 (5 keys): __CONTACT_PANEL_2026_12_15__ desktop.cinfo.* (contact panel
+        // sections) + desktop.restore.history.* (where history is after a recovery-key restore), from
+        // OSHI-Desktop/i18n-src/contact-panel, all 34 .lproj, re-extracted.
+        assertEquals("en Localizable key count", 6020, en.localizable.size)
         assertEquals("en InfoPlist key count", 16, en.infoPlist.size)
         assertEquals("Messages", en.localizable["tab.messages"])
         // Spot-check a value with an escape and one with a bare percent.

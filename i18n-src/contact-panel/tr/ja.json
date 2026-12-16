@@ -1,0 +1,7 @@
+{
+  "desktop.cinfo.customise": "カスタマイズ",
+  "desktop.cinfo.media_tools": "メディアとツール",
+  "desktop.restore.history.title": "IDが復元されました",
+  "desktop.restore.history.body": "メッセージとグループはもう一方のデバイスにのみ保存されています。コピーするには、両方のデバイスがオンラインの状態で、両方で %1$@ › %2$@ を開き、リクエストを承認してください。",
+  "desktop.restore.history.open": "リンク済みデバイスを開く"
+}

@@ -139,7 +139,13 @@ import org.jetbrains.skia.Image as SkiaImage
  * And this window has only ever been OPENED on macOS aarch64: skiko publishes windows-x64,
  * linux-x64 and linux-arm64 natives and this build has loaded none of them.
  */
-fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
+fun runDesktopUi(
+    client: OshiClient,
+    startHidden: Boolean = false,
+    /** __CONTACT_PANEL_2026_12_15__ this launch follows a recovery-key restore: say where history is. */
+    restoredIdentity: Boolean = false,
+) {
+    if (restoredIdentity) com.oshi.desktop.ui.components.RestoredIdentityNotice.open.value = true
     val notifier = DesktopNotifier()
     val sleepInhibitor = SleepInhibitor()
     // __DESKTOP_PREVIEW_PARITY_2026_10_27__ Read from disk at every notification, so
@@ -663,7 +669,18 @@ fun runDesktopUi(client: OshiClient, startHidden: Boolean = false) {
                 // __FIRST_RUN_GUIDE_2026_12_02__ "How to use OSHI": by itself once on a new profile,
                 // then from Settings › Help and the app menu. Not while the app is locked.
                 LaunchedEffect(Unit) { com.oshi.desktop.ui.components.FirstRunGuide.showIfFirstRun() }
-                if (com.oshi.desktop.ui.components.FirstRunGuide.open.value && !com.oshi.desktop.store.AppLock.locked) {
+                // __CONTACT_PANEL_2026_12_15__ after a recovery-key restore: history is on the other
+                // device, copied through Linked devices. Before the guide, never on top of it.
+                val restoreNotice = com.oshi.desktop.ui.components.RestoredIdentityNotice.open
+                if (restoreNotice.value && !com.oshi.desktop.store.AppLock.locked) {
+                    com.oshi.desktop.ui.components.RestoredIdentityDialog(
+                        onOpenLinkedDevices = {
+                            com.oshi.desktop.ui.components.SettingsNavigation.section = com.oshi.desktop.ui.components.SettingsSection.DEVICES
+                            model.go(Destination.MORE)
+                        },
+                        onDismiss = { restoreNotice.value = false },
+                    )
+                } else if (com.oshi.desktop.ui.components.FirstRunGuide.open.value && !com.oshi.desktop.store.AppLock.locked) {
                     com.oshi.desktop.ui.components.TourLessonPickerDialog()
                 }
                 // __INTERACTIVE_TOUR_DESKTOP_2026_12_04__ "Show me": the coach mark over the whole
@@ -1291,6 +1308,9 @@ private fun MessagesDestination(
                             },
                             onSetMemberBlocked = { member, on -> model.setBlocked(member, on, keepOpen = true) },
                             onReplyPrivatelyToMember = model::replyPrivatelyToMember,   // __MERGE_AB_MEMBER_MENU__
+                            // __CONTACT_PANEL_2026_12_15__ Contacts › Rename and the list's Delete conversation, from the contact panel.
+                            onRenameContact = { model.renameContact(thread.conversationId, it) },
+                            onDeleteConversation = { model.deleteConversation(thread.conversationId) },
                             onSetContactVerified = { model.setContactVerified(thread.conversationId, it) },
                             onVerifyPayload = { model.verifySafetyNumber(thread.conversationId, it) },
                             onExport = {

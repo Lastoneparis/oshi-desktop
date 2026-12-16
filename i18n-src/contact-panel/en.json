@@ -1,0 +1,7 @@
+{
+  "desktop.cinfo.customise": "Customize",
+  "desktop.cinfo.media_tools": "Media & tools",
+  "desktop.restore.history.title": "Your identity is restored",
+  "desktop.restore.history.body": "Your messages and groups are stored only on your other device. To copy them, open %1$@ › %2$@ on BOTH devices while they are online, and approve the request.",
+  "desktop.restore.history.open": "Open linked devices"
+}

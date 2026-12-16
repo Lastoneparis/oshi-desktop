@@ -1,0 +1,7 @@
+{
+  "desktop.cinfo.customise": "Personnaliser",
+  "desktop.cinfo.media_tools": "Médias et outils",
+  "desktop.restore.history.title": "Votre identité est restaurée",
+  "desktop.restore.history.body": "Vos messages et vos groupes sont enregistrés uniquement sur votre autre appareil. Pour les copier, ouvrez %1$@ › %2$@ sur LES DEUX appareils pendant qu'ils sont en ligne, puis approuvez la demande.",
+  "desktop.restore.history.open": "Ouvrir les appareils liés"
+}

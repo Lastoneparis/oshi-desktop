@@ -1,0 +1,7 @@
+{
+  "desktop.cinfo.customise": "Personalizar",
+  "desktop.cinfo.media_tools": "Multimedia y herramientas",
+  "desktop.restore.history.title": "Tu identidad se ha restaurado",
+  "desktop.restore.history.body": "Tus mensajes y grupos solo están guardados en tu otro dispositivo. Para copiarlos, abre %1$@ › %2$@ en AMBOS dispositivos mientras estén conectados y aprueba la solicitud.",
+  "desktop.restore.history.open": "Abrir dispositivos vinculados"
+}

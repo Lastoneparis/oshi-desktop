@@ -1,0 +1,7 @@
+{
+  "desktop.cinfo.customise": "个性化",
+  "desktop.cinfo.media_tools": "媒体与工具",
+  "desktop.restore.history.title": "你的身份已恢复",
+  "desktop.restore.history.body": "你的消息和群组只保存在你的另一台设备上。要复制它们，请在两台设备都在线时，在两台设备上都打开 %1$@ › %2$@，然后批准请求。",
+  "desktop.restore.history.open": "打开已关联的设备"
+}

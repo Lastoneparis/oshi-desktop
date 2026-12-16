@@ -96,7 +96,6 @@ import com.oshi.desktop.ui.state.ThreadView
  * never provides it, so in the product every field is false/null.
  */
 data class ThreadChromePreview(
-    val headerMenuOpen: Boolean = false,
     val infoOpen: Boolean = false,
     val toolbarMessageId: String? = null,
     val contextMenuMessageId: String? = null,
@@ -126,6 +125,8 @@ data class ThreadChromePreview(
     val qrScanOpen: Boolean = false,
     /** __GROUP_INFO_SETTINGS_2026_11_20__ a group-settings dialog starts open (renderer). */
     val groupDialog: GroupSettingsDialog? = null,
+    /** __MULTI_SELECT_2026_12_15__ start in selection mode with these messages (renderer). */
+    val selectedMessageIds: Set<String>? = null,
 )
 
 val LocalThreadChromePreview = staticCompositionLocalOf { ThreadChromePreview() }
@@ -463,6 +464,10 @@ class ThreadChromeActions(
     val groupSettings: GroupSettingsActions? = null,
     /** 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ advanced chat privacy on / off (1:1 and groups, any member). */
     val onSetAdvancedPrivacy: ((Boolean) -> Unit)? = null,
+    /** __CONTACT_PANEL_2026_12_15__ rename the contact (1:1; the same name as Contacts › Rename). */
+    val onRenameContact: (() -> Unit)? = null,
+    /** __CONTACT_PANEL_2026_12_15__ delete this device's copy of the 1:1 (the list's "Delete conversation"). */
+    val onDeleteConversation: (() -> Unit)? = null,
 )
 
 /** Muted, whatever the kind: a group's flag or a 1:1's (both land in `groupMuted`). */
@@ -472,8 +477,8 @@ private val ThreadView.isMuted: Boolean get() = groupMuted
 private val ThreadView.isBlocked: Boolean get() = if (kind == ConversationKind.GROUP) groupBlocked else contactBlocked
 
 /**
- * One compact row: avatar, name, subline, then search / voice / video / "⋯".
- * [menuOpen] is hoisted so the renderer can photograph it open.
+ * One compact row: avatar, name, subline, then search / voice / video / "⋯". The name and the
+ * "⋯" both open the contact panel ([ThreadInfoPanel]); there is no second menu.
  */
 @Composable
 fun ThreadHeaderBar(
@@ -481,16 +486,13 @@ fun ThreadHeaderBar(
     actions: ThreadChromeActions,
     infoOpen: Boolean,
     searchOpen: Boolean,
-    wallpaperActive: Boolean,
-    menuOpen: Boolean,
-    onMenuOpen: (Boolean) -> Unit,
     /** __WALLPAPER_BLUR_2026_11_21__ transparent when the bar is frosted over the thread (`frostedBar`). */
     ground: Color = OshiTheme.background,
 ) {
     val isGroup = thread.kind == ConversationKind.GROUP
     // __GROUP_HEADER_ISLAND_2026_11_24__ groups get the floating header (GroupHeaderBar.kt).
     if (isGroup) {
-        GroupThreadHeaderBar(thread, actions, searchOpen, wallpaperActive, menuOpen, onMenuOpen, ground)
+        GroupThreadHeaderBar(thread, actions, searchOpen, infoOpen, ground)
         return
     }
     Row(
@@ -545,12 +547,9 @@ fun ThreadHeaderBar(
             IconActionButton(t("chat.voice_call"), icon = { CallGlyphIcon(CallGlyph.PHONE, it, 19.dp) }) { call(false) }
             IconActionButton(t("chat.video_call"), icon = { CallGlyphIcon(CallGlyph.CAMERA, it, 21.dp) }) { call(true) }
         }
-        Box {
-            GlyphButton(Glyph.MORE, t("a11y.more_options"), active = menuOpen) { onMenuOpen(!menuOpen) }
-            OshiDropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuOpen(false) }, offset = DpOffset((-8).dp, 4.dp)) {
-                ThreadOverflowItems(thread, actions, wallpaperActive) { onMenuOpen(false) }
-            }
-        }
+        // __CONTACT_PANEL_2026_12_15__ The "⋯" no longer opens a menu of its own: everything it
+        // listed is in the contact panel, once. It opens (and closes) that panel, like the name.
+        GlyphButton(Glyph.MORE, infoLabel, active = infoOpen, onClick = actions.onOpenInfo)
     }
 }
 
@@ -587,70 +586,6 @@ private fun ThreadSubline(thread: ThreadView) {
                 Text(thread.reachLabel, fontSize = 12.sp, color = Ink.soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-    }
-}
-
-/** The "⋯" menu: info and content — preferences — report / block — leave / delete. */
-@Composable
-internal fun ThreadOverflowItems(thread: ThreadView, a: ThreadChromeActions, wallpaperActive: Boolean, close: () -> Unit) {
-    val isGroup = thread.kind == ConversationKind.GROUP
-    fun run(f: () -> Unit): () -> Unit = { close(); f() }
-
-    ChromeMenuItem(Glyph.INFO, if (isGroup) t("menu_group_info") else t("address.contact_info"), onClick = run(a.onOpenInfo))
-    if (isGroup) ChromeMenuItem(Glyph.PEOPLE, t("group_members"), onClick = run(a.onOpenInfo))
-    a.onOpenGallery?.let { ChromeMenuItem(Glyph.IMAGE, t("media_gallery.title"), onClick = run(it)) }
-    a.onVerify?.let { ChromeMenuItemIcon({ c -> ConvGlyphIcon(ConvGlyph.SHIELD_CHECK, c, 18.dp) }, t("safety.title"), onClick = run(it)) }
-    a.onShowInvite?.let { ChromeMenuItem(Glyph.LINK, t("group.invite_link"), onClick = run(it)) }
-    a.onChangePicture?.let { ChromeMenuItem(Glyph.IMAGE, t("group.change_picture"), onClick = run(it)) }
-    a.onRemovePicture?.let { ChromeMenuItem(Glyph.CLOSE, t("group.remove_picture"), onClick = run(it)) }
-    a.onRename?.let { ChromeMenuItem(Glyph.PENCIL, t("mail.drive.rename"), onClick = run(it)) }
-    a.onEditDescription?.let { ChromeMenuItem(Glyph.TEXT_LINES, t("group.edit_description"), onClick = run(it)) }
-
-    ChromeMenuSeparator()
-    a.onSetChatPinned?.let { set ->
-        ChromeMenuItemIcon(
-            { c -> ConvGlyphIcon(if (thread.conversationPinned) ConvGlyph.UNPIN else ConvGlyph.PIN_TOP, c, 18.dp) },
-            if (thread.conversationPinned) t("conv.unpin_chat") else t("conv.pin_chat"),
-            onClick = run { set(!thread.conversationPinned) },
-        )
-    }
-    a.onSetMuted?.let { set ->
-        ChromeMenuItem(
-            if (thread.isMuted) Glyph.BELL else Glyph.BELL_SLASH,
-            if (thread.isMuted) t("chat.unmute") else t("chat.mute"),
-            onClick = run { set(!thread.isMuted) },
-        )
-    }
-    a.onUnpin?.let { ChromeMenuItem(Glyph.PIN, t("pinned.unpin_message"), onClick = run(it)) }
-    ChromeMenuItem(Glyph.PALETTE, t("wallpaper.title"), shortcut = if (wallpaperActive) "●" else null, onClick = run(a.onWallpaper))
-    a.onSetOfflineOnly?.let { set ->
-        ChromeMenuItem(
-            Glyph.LOCK,
-            if (thread.offlineOnly) t("offline_only.menu.off") else t("offline_only.menu.on"),
-            onClick = run { set(!thread.offlineOnly) },
-        )
-    }
-    // 🛡 __ADV_CHAT_PRIVACY_2026_11_26__ the switch with its subtitle (both phones' overflow menus).
-    a.onSetAdvancedPrivacy?.let { set -> AdvancedPrivacyMenuItem(thread.advancedPrivacy) { on -> close(); set(on) } }
-    a.onAlive?.let { ChromeMenuItem(Glyph.HEART, t("alive.title"), onClick = run(it)) }
-    a.onExport?.let { ChromeMenuItemIcon({ c -> ConvGlyphIcon(ConvGlyph.EXPORT, c, 18.dp) }, t("conv.export.menu"), onClick = run(it)) }
-
-    if (a.onReport != null || a.onSetBlocked != null) {
-        ChromeMenuSeparator()
-        a.onReport?.let { ChromeMenuItem(Glyph.FLAG, if (isGroup) t("group.report_group") else t("report.contact_title"), danger = true, onClick = run(it)) }
-        a.onSetBlocked?.let { set ->
-            ChromeMenuItem(
-                Glyph.BLOCK,
-                blockLabel(thread),
-                danger = !thread.isBlocked,
-                onClick = run { set(!thread.isBlocked) },
-            )
-        }
-    }
-    if (a.onLeave != null || a.onDelete != null) {
-        ChromeMenuSeparator()
-        a.onLeave?.let { ChromeMenuItem(Glyph.LEAVE, t("groups.leave"), danger = true, onClick = run(it)) }
-        a.onDelete?.let { ChromeMenuItem(Glyph.TRASH, t("button_delete_group"), danger = true, onClick = run(it)) }
     }
 }
 
@@ -719,13 +654,16 @@ fun ThreadInfoPanel(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        // Groups: the pencil beside the name is THE rename (once). A contact's
+                        // rename is under Customize, with the wallpaper.
                         actions.onRename?.let { GlyphButton(Glyph.PENCIL, t("mail.drive.rename"), size = 28.dp, glyphSize = 15.dp, onClick = it) }
                     }
                     Spacer(Modifier.height(OshiTheme.xxs))
                     ThreadSubline(thread)
                 }
 
-                // Quick actions, the phones' row of round buttons under the name.
+                // Quick actions, the phones' row of round buttons under the name: search, voice,
+                // video, mute. (The media gallery is a row under "Media & tools", not a tile too.)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = OshiTheme.lg),
                     horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm, Alignment.CenterHorizontally),
@@ -741,7 +679,6 @@ fun ThreadInfoPanel(
                             { GlyphIcon(if (thread.isMuted) Glyph.BELL else Glyph.BELL_SLASH, it, 20.dp) },
                         ) { set(!thread.isMuted) }
                     }
-                    actions.onOpenGallery?.let { QuickTile(t("media.attachment"), { GlyphIcon(Glyph.IMAGE, it, 20.dp) }, it) }
                 }
                 Spacer(Modifier.height(OshiTheme.lg))
 
@@ -765,42 +702,25 @@ fun ThreadInfoPanel(
                     GroupSettingsBlock(settingsView, thread.groupInviteLink, settingsActions) { settingsDialog = it }
                 }
 
-                // The address: moved here from the header, selectable, with a copy button.
-                InfoSection(if (isGroup) t("group_id") else t("address.public_key")) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SelectionContainer(Modifier.weight(1f)) {
-                            Text(thread.address, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = Ink.strong, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                // __CONTACT_PANEL_2026_12_15__ Security: the safety number and its verification
+                // are ONE row (the row opens the comparison sheet with the QR code), the key is
+                // shown and copied once, and "mesh and radio only" sits with them.
+                if (isGroup) {
+                    InfoSection(t("group_id")) { AddressLine(thread.address) { actions.onCopy(thread.address) } }
+                } else {
+                    InfoSection(t("security.title")) {
+                        Column {
+                            if (thread.safetyNumber.isNotBlank()) {
+                                SafetyNumberLine(thread, actions.onVerify)
+                                Hairline(Modifier.padding(vertical = OshiTheme.xxs))
+                            }
+                            Text(t("address.public_key"), fontSize = 12.sp, color = Ink.soft, modifier = Modifier.padding(top = OshiTheme.xxs))
+                            AddressLine(thread.address) { actions.onCopy(thread.address) }
+                            actions.onSetOfflineOnly?.let { set ->
+                                Hairline(Modifier.padding(vertical = OshiTheme.xxs))
+                                InfoRow(Glyph.LOCK, if (thread.offlineOnly) t("offline_only.menu.off") else t("offline_only.menu.on"), inset = false) { set(!thread.offlineOnly) }
+                            }
                         }
-                        GlyphButton(Glyph.COPY, t("common.copy"), size = 30.dp, glyphSize = 16.dp) { actions.onCopy(thread.address) }
-                    }
-                }
-                if (!isGroup && thread.safetyNumber.isNotBlank()) {
-                    InfoSection(t("safety_number")) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OshiTheme.sm)) {
-                            Text(thread.safetyNumber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = Ink.strong, modifier = Modifier.weight(1f))
-                            if (thread.verified) ChromePill(t("safety.verified"), OshiTheme.success)
-                            else actions.onVerify?.let { GlyphButton(Glyph.CHEVRON_RIGHT, t("profile.verify_identity"), size = 28.dp, glyphSize = 14.dp, onClick = it) }
-                        }
-                    }
-                }
-
-                // Content and preferences, as rows.
-                InfoCard {
-                    actions.onOpenGallery?.let { InfoRow(Glyph.IMAGE, t("media_gallery.title"), trailing = "${thread.media.size}", onClick = it) }
-                    actions.onShowInvite?.let { InfoRow(Glyph.LINK, t("group.invite_link"), onClick = it) }
-                    actions.onChangePicture?.let { InfoRow(Glyph.IMAGE, t("group.change_picture"), onClick = it) }
-                    // __GROUP_HEADER_ISLAND_2026_11_24__ was only in the header's ⋯ menu.
-                    actions.onRemovePicture?.let { InfoRow(Glyph.CLOSE, t("group.remove_picture"), onClick = it) }
-                    actions.onVerify?.let { InfoRowIcon({ c -> ConvGlyphIcon(ConvGlyph.SHIELD_CHECK, c, 18.dp) }, t("safety.title"), trailing = if (thread.verified) t("safety.verified") else t("safety.not_verified"), onClick = it) }
-                    actions.onSetChatPinned?.let { set ->
-                        InfoRowIcon({ c -> ConvGlyphIcon(if (thread.conversationPinned) ConvGlyph.UNPIN else ConvGlyph.PIN_TOP, c, 18.dp) },
-                            if (thread.conversationPinned) t("conv.unpin_chat") else t("conv.pin_chat")) { set(!thread.conversationPinned) }
-                    }
-                    actions.onUnpin?.let { InfoRow(Glyph.PIN, t("pinned.unpin_message"), onClick = it) }
-                    InfoRow(Glyph.PALETTE, t("wallpaper.title"), onClick = actions.onWallpaper)
-                    actions.onExport?.let { InfoRowIcon({ c -> ConvGlyphIcon(ConvGlyph.EXPORT, c, 18.dp) }, t("conv.export.menu"), onClick = it) }
-                    actions.onSetOfflineOnly?.let { set ->
-                        InfoRow(Glyph.LOCK, if (thread.offlineOnly) t("offline_only.menu.off") else t("offline_only.menu.on")) { set(!thread.offlineOnly) }
                     }
                 }
 
@@ -808,6 +728,38 @@ fun ThreadInfoPanel(
                 actions.onSetAdvancedPrivacy?.let { set ->
                     Spacer(Modifier.height(OshiTheme.md))
                     AdvancedPrivacyInfoBlock(thread.advancedPrivacy, thread.advancedPrivacyOlder, isGroup, set)
+                }
+
+                // Customize: how this conversation looks, and what it is called.
+                Spacer(Modifier.height(OshiTheme.md))
+                InfoSection(t("desktop.cinfo.customise")) {
+                    Column {
+                        InfoRow(Glyph.PALETTE, t("wallpaper.title"), inset = false, onClick = actions.onWallpaper)
+                        actions.onRenameContact?.let { InfoRow(Glyph.PENCIL, t("chat.set_alias"), inset = false, onClick = it) }
+                        actions.onChangePicture?.let { InfoRow(Glyph.IMAGE, t("group.change_picture"), inset = false, onClick = it) }
+                        // __GROUP_HEADER_ISLAND_2026_11_24__ was only in the header's ⋯ menu.
+                        actions.onRemovePicture?.let { InfoRow(Glyph.CLOSE, t("group.remove_picture"), inset = false, onClick = it) }
+                    }
+                }
+
+                // Media & tools.
+                val tools = actions.onOpenGallery != null || actions.onShowInvite != null || actions.onSetChatPinned != null ||
+                    actions.onUnpin != null || actions.onAlive != null || actions.onExport != null
+                if (tools) {
+                    InfoSection(t("desktop.cinfo.media_tools")) {
+                        Column {
+                            actions.onOpenGallery?.let { InfoRow(Glyph.IMAGE, t("media_gallery.title"), trailing = "${thread.media.size}", inset = false, onClick = it) }
+                            actions.onShowInvite?.let { InfoRow(Glyph.LINK, t("group.invite_link"), inset = false, onClick = it) }
+                            actions.onSetChatPinned?.let { set ->
+                                InfoRowIcon({ c -> ConvGlyphIcon(if (thread.conversationPinned) ConvGlyph.UNPIN else ConvGlyph.PIN_TOP, c, 18.dp) },
+                                    if (thread.conversationPinned) t("conv.unpin_chat") else t("conv.pin_chat"), inset = false) { set(!thread.conversationPinned) }
+                            }
+                            actions.onUnpin?.let { InfoRow(Glyph.PIN, t("pinned.unpin_message"), inset = false, onClick = it) }
+                            // __DESKTOP_1_6_PARITY__ the safety check-in (1:1): was only in the ⋯ menu.
+                            actions.onAlive?.let { InfoRow(Glyph.HEART, t("alive.title"), inset = false, onClick = it) }
+                            actions.onExport?.let { InfoRowIcon({ c -> ConvGlyphIcon(ConvGlyph.EXPORT, c, 18.dp) }, t("conv.export.menu"), inset = false, onClick = it) }
+                        }
+                    }
                 }
 
                 // __GROUP_INFO_SETTINGS_2026_11_20__ §5 item 10: administrators.
@@ -857,6 +809,8 @@ fun ThreadInfoPanel(
                 val danger = buildList<Triple<Glyph, String, () -> Unit>> {
                     actions.onReport?.let { add(Triple(Glyph.FLAG, if (isGroup) t("group.report_group") else t("report.contact_title"), it)) }
                     actions.onSetBlocked?.let { set -> add(Triple(Glyph.BLOCK, blockLabel(thread)) { set(!thread.isBlocked) }) }
+                    // __CONTACT_PANEL_2026_12_15__ the list's "Delete conversation", here too (1:1).
+                    actions.onDeleteConversation?.let { add(Triple(Glyph.TRASH, t("alert.delete_conversation").trim('?', '？', '؟', '¿', ' '), it)) }
                     actions.onLeave?.let { add(Triple(Glyph.LEAVE, if (settingsActions != null) t("gs_leave_group") else t("groups.leave"), it)) }
                     // §2.9: an admin chooses "for everyone" or "for me".
                     actions.onDelete?.let { del ->
@@ -873,6 +827,52 @@ fun ThreadInfoPanel(
     }
     if (settingsView != null && settingsActions != null) {
         GroupSettingsDialogs(settingsDialog, settingsView, thread.groupInviteLink, settingsActions) { settingsDialog = null }
+    }
+}
+
+/** The address in monospace, selectable, with one copy button. */
+@Composable
+private fun AddressLine(address: String, onCopy: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SelectionContainer(Modifier.weight(1f)) {
+            Text(address, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = Ink.strong, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        GlyphButton(Glyph.COPY, t("common.copy"), size = 30.dp, glyphSize = 16.dp, onClick = onCopy)
+    }
+}
+
+/**
+ * __CONTACT_PANEL_2026_12_15__ "Safety number" and "Verify" were two places (a number card, a
+ * row, and a menu entry): one row now — the number, its state, and a click opens the
+ * comparison sheet (QR code, mark as verified).
+ */
+@Composable
+private fun SafetyNumberLine(thread: ThreadView, onVerify: (() -> Unit)?) {
+    val (source, hovered) = rememberRowInteraction()
+    val label = t("safety.title")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(OshiTheme.radiusSm)
+            .background(if (hovered.value && onVerify != null) OshiTheme.textPrimary.copy(alpha = 0.06f) else Color.Transparent)
+            .then(
+                if (onVerify == null) Modifier
+                else Modifier.focusRing(OshiTheme.radiusSm)
+                    .clickable(interactionSource = source, indication = null, onClickLabel = t("profile.verify_identity"), role = Role.Button, onClick = onVerify)
+                    .hoverable(source),
+            )
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(OshiTheme.md),
+    ) {
+        ConvGlyphIcon(ConvGlyph.SHIELD_CHECK, if (thread.verified) OshiTheme.success else Ink.soft, 18.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, fontSize = 14.sp, color = OshiTheme.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(thread.safetyNumber, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = Ink.soft)
+        }
+        if (thread.verified) ChromePill(t("safety.verified"), OshiTheme.success)
+        else Text(t("safety.not_verified"), fontSize = 12.sp, color = Ink.soft, maxLines = 1)
+        if (onVerify != null) GlyphIcon(Glyph.CHEVRON_RIGHT, Ink.soft.copy(alpha = 0.6f), 14.dp)
     }
 }
 
@@ -1046,8 +1046,10 @@ class MessageActions(
     val onWebLink: (() -> Unit)? = null,
     /** __FEED_V2_2026_12_08__ §B.6 "Post to Feed" / "Remove from Feed" (admins of a public channel). */
     val feed: FeedMenuAction? = null,
+    /** __MULTI_SELECT_2026_12_15__ "Select": enter selection mode on this message. */
+    val onSelect: (() -> Unit)? = null,
 ) {
-    val any: Boolean get() = feed != null || onWebLink != null || onReply != null || onReact != null || onForward != null || onPin != null || onCopy != null || onEdit != null || onDelete != null
+    val any: Boolean get() = onSelect != null || feed != null || onWebLink != null || onReply != null || onReact != null || onForward != null || onPin != null || onCopy != null || onEdit != null || onDelete != null
 }
 
 /** "⌘F" on a Mac, "Ctrl+F" elsewhere. */
@@ -1107,6 +1109,7 @@ private fun MessageMoreItems(a: MessageActions, close: () -> Unit) {
     a.onWebLink?.let { f -> ChromeMenuItem(Glyph.GLOBE, t("desktop.cw.post_menu")) { close(); f() } }
     a.feed?.let { FeedMenuItem(it, close) }
     a.onEdit?.let { f -> ChromeMenuItem(Glyph.PENCIL, t("message.action.edit"), shortcut = "Enter") { close(); f() } }
+    a.onSelect?.let { f -> ChromeMenuItem(Glyph.CHECK, t("message.select")) { close(); f() } }
     ChromeMenuItem(Glyph.INFO, t("message.info"), shortcut = "I") { close(); a.onInfo() }
     a.onDelete?.let { f ->
         ChromeMenuSeparator()
@@ -1146,6 +1149,7 @@ fun MessageActionMenuItems(a: MessageActions, close: () -> Unit) {
     a.onWebLink?.let { f -> ChromeMenuItem(Glyph.GLOBE, t("desktop.cw.post_menu")) { close(); f() } }
     a.feed?.let { FeedMenuItem(it, close) }
     a.onEdit?.let { f -> ChromeMenuItem(Glyph.PENCIL, t("message.action.edit"), shortcut = "Enter") { close(); f() } }
+    a.onSelect?.let { f -> ChromeMenuItem(Glyph.CHECK, t("message.select")) { close(); f() } }
     ChromeMenuItem(Glyph.INFO, t("message.info"), shortcut = "I") { close(); a.onInfo() }
     a.onDelete?.let { f ->
         ChromeMenuSeparator()

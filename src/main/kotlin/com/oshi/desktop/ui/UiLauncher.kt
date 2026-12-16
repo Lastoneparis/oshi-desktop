@@ -257,7 +257,7 @@ fun runUiCli(args: Array<String>) {
     client.start(withMesh = withMesh, callPollIntervalMs = com.oshi.desktop.call.CallLane.POLL_INTERVAL_MS)
     try {
         // `--hidden` is what "Open OSHI at login" registers (LoginItem): start in the tray.
-        runDesktopUi(client, startHidden = args.contains(LoginItem.HIDDEN_FLAG))
+        runDesktopUi(client, startHidden = args.contains(LoginItem.HIDDEN_FLAG), restoredIdentity = restored)
     } finally {
         client.stop()
     }

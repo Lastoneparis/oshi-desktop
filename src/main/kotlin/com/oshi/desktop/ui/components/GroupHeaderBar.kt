@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oshi.desktop.group.GroupType
@@ -114,9 +113,7 @@ fun GroupThreadHeaderBar(
     thread: ThreadView,
     actions: ThreadChromeActions,
     searchOpen: Boolean,
-    wallpaperActive: Boolean,
-    menuOpen: Boolean,
-    onMenuOpen: (Boolean) -> Unit,
+    infoOpen: Boolean,
     ground: Color = OshiTheme.background,
 ) {
     val infoLabel = t("pc.group_header.info_a11y", thread.title)
@@ -180,7 +177,9 @@ fun GroupThreadHeaderBar(
             IconActionButton(t("chat.video_call"), icon = { CallGlyphIcon(CallGlyph.CAMERA, it, 21.dp) }) { call(true) }
         }
 
-        // The group picture where the ⋯ was: click = info, right-click / long-press = the old menu.
+        // The group picture where the ⋯ was. __CONTACT_PANEL_2026_12_15__ click, right-click and
+        // long-press all open the group info panel: the old right-click menu listed the same
+        // actions a second time.
         Box {
             val (source, hovered) = rememberRowInteraction()
             WithTooltip(infoLabel) {
@@ -189,14 +188,13 @@ fun GroupThreadHeaderBar(
                         .size(ButtonSize)
                         .headerFloat(CircleShape)
                         .focusRing(CircleShape)
-                        .onSecondaryClick { onMenuOpen(true) }
+                        .onSecondaryClick { if (!infoOpen) actions.onOpenInfo() }
                         .combinedClickable(
                             interactionSource = source,
                             indication = null,
                             role = Role.Button,
                             onClickLabel = infoLabel,
-                            onLongClickLabel = t("a11y.more_options"),
-                            onLongClick = { onMenuOpen(true) },
+                            onLongClick = { if (!infoOpen) actions.onOpenInfo() },
                             onClick = actions.onOpenInfo,
                         )
                         .hoverable(source)
@@ -207,15 +205,12 @@ fun GroupThreadHeaderBar(
                         Modifier
                             .size(ButtonSize - 6.dp)
                             .clip(CircleShape)
-                            .then(if (hovered.value || menuOpen) Modifier.border(2.dp, OshiTheme.brand.copy(alpha = 0.6f), CircleShape) else Modifier)
+                            .then(if (hovered.value || infoOpen) Modifier.border(2.dp, OshiTheme.brand.copy(alpha = 0.6f), CircleShape) else Modifier)
                             .clearAndSetSemantics {},
                     ) {
                         GroupAvatar(thread.groupPictureBase64, thread.title, thread.address, ButtonSize - 6.dp)
                     }
                 }
-            }
-            OshiDropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuOpen(false) }, offset = DpOffset((-8).dp, 4.dp)) {
-                ThreadOverflowItems(thread, actions, wallpaperActive) { onMenuOpen(false) }
             }
         }
     }

@@ -1,0 +1,7 @@
+{
+  "desktop.cinfo.customise": "사용자 지정",
+  "desktop.cinfo.media_tools": "미디어 및 도구",
+  "desktop.restore.history.title": "ID가 복원되었습니다",
+  "desktop.restore.history.body": "메시지와 그룹은 다른 기기에만 저장되어 있습니다. 복사하려면 두 기기가 모두 온라인일 때 두 기기 모두에서 %1$@ › %2$@을(를) 열고 요청을 승인하세요.",
+  "desktop.restore.history.open": "연결된 기기 열기"
+}
